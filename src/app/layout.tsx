@@ -4,6 +4,7 @@ import "@fontsource-variable/space-grotesk";
 import "@fontsource/space-mono/latin-700.css";
 import "./globals.css";
 import "./brand.css";
+import "./workspace.css";
 import { Preferences } from "@/components/preferences";
 import { GlobalHeader } from "@/components/global-header";
 import { brand, siteOrigin } from "@/lib/brand";
