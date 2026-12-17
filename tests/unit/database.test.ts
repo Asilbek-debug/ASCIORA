@@ -15,7 +15,7 @@ async function identity(id: string | null) {
 }
 beforeAll(async () => {
   await db.exec(`
-    create role anon; create role authenticated;
+    create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth; create schema storage;
     create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
     create function auth.uid() returns uuid language sql stable as $$
@@ -33,6 +33,7 @@ beforeAll(async () => {
   await db.exec(await readFile("supabase/migrations/20261217000100_kreyx.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/20261217000200_asciora_workspace.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/20261217000300_uzbek_preset_labels.sql", "utf8"));
+  await db.exec(await readFile("supabase/migrations/20261217000400_asciora_api_privileges.sql", "utf8"));
   for (const id of [owner, stranger, admin]) await db.query("insert into auth.users values($1,$2,'{}')", [id, id + "@example.test"]);
   await db.query("update public.profiles set role = 'admin' where id = $1", [admin]);
 });
@@ -62,6 +63,7 @@ describe("migration in PostgreSQL", () => {
     await db.query("select public.set_rating(5::smallint)");
     await db.query("select public.touch_activity()");
     await db.query("select public.touch_activity()");
+    await identity(null);
     expect((await db.query("select day from public.daily_statistics")).rows).toHaveLength(1);
     await identity(stranger);
     const result = await db.query("select public.set_rating(3::smallint) as rating");
@@ -102,15 +104,61 @@ describe("migration in PostgreSQL", () => {
     const active = await db.query<{ stats: { daily_active: number; monthly_active: number } }>("select public.admin_overview() as stats");
     expect(active.rows[0].stats).toMatchObject({ daily_active: 1, monthly_active: 1 });
     expect((await db.query("select source_path from public.projects")).rows).toHaveLength(0);
+    expect((await db.query("select name from storage.objects")).rows).toHaveLength(0);
     await db.query("select public.admin_set_status($1,true)", [owner]);
     const filtered = await db.query<{ users: { id: string }[] }>("select public.admin_users($1,'blocked',0) as users", [owner.toUpperCase()]);
     expect(filtered.rows[0].users.map(user => user.id)).toEqual([owner]);
     await identity(owner);
     expect((await db.query("select id from public.projects")).rows).toHaveLength(0);
+    expect((await db.query("select name from storage.objects")).rows).toHaveLength(0);
     await expect(db.query("select public.set_username('Blocked')")).rejects.toMatchObject({ code: "42501" });
+    await expect(db.query("select public.rating_stats()")).rejects.toMatchObject({ code: "42501" });
     await identity(admin);
     await db.query("select public.admin_set_status($1,false)", [owner]);
     await identity(owner);
     expect((await db.query("select id from public.projects")).rows).toHaveLength(1);
+  });
+  it("limits Data API roles to app queries and allowed RPCs", async () => {
+    await identity(null);
+    const privileges = await db.query(`
+      select has_schema_privilege('authenticated', 'public', 'usage') as schema_usage,
+        has_table_privilege('anon', 'public.projects', 'select') as anonymous_read,
+        has_table_privilege('authenticated', 'public.projects', 'select') as member_read,
+        has_table_privilege('authenticated', 'public.projects', 'insert,update,delete,truncate') as member_write,
+        has_table_privilege('authenticated', 'public.daily_statistics', 'select') as raw_statistics,
+        has_table_privilege('authenticated', 'public.export_events', 'select') as raw_exports,
+        has_function_privilege('anon', 'public.rating_stats()', 'execute') as anonymous_rpc,
+        has_function_privilege('authenticated', 'public.member_active()', 'execute') as policy_helper,
+        has_function_privilege('authenticated', 'public.member_admin()', 'execute') as internal_admin_helper,
+        has_function_privilege('authenticated', 'public.take_rate(text,integer,integer)', 'execute') as internal_rate_helper,
+        has_function_privilege('authenticated', 'public.kreyx_new_user()', 'execute') as signup_helper,
+        has_function_privilege('service_role', 'public.save_project(uuid,integer,text,jsonb,text,text)', 'execute') as service_rpc,
+        has_sequence_privilege('authenticated', 'public.export_events_id_seq', 'usage,select,update') as export_sequence
+    `);
+    expect(privileges.rows).toEqual([{
+      schema_usage: true, anonymous_read: false, member_read: true, member_write: false, raw_statistics: false, raw_exports: false,
+      anonymous_rpc: false, policy_helper: true, internal_admin_helper: false,
+      internal_rate_helper: false, signup_helper: false, service_rpc: false, export_sequence: false,
+    }]);
+  });
+  it("allows the server to finish a pending project deletion with filter-only SELECT", async () => {
+    const pendingProject = "de37aa4f-1912-4f74-b28a-4b33cc15ad49";
+    await identity(owner);
+    await db.query("select public.save_project($1,0,'Deletion test',$2,null,null)", [pendingProject, JSON.stringify({ preset: "cosmic" })]);
+    await db.query("select public.begin_project_delete($1)", [pendingProject]);
+    await db.exec("reset role; set role service_role");
+    try {
+      await expect(db.query("select config from public.projects where id = $1", [pendingProject])).rejects.toMatchObject({ code: "42501" });
+      const removed = await db.query(`
+        with deleted as (
+          delete from public.projects where id = $1 and owner_id = $2 and deleting returning 1
+        )
+        select count(*)::integer as total from deleted
+      `, [pendingProject, owner]);
+      expect(removed.rows).toEqual([{ total: 1 }]);
+    } finally {
+      await identity(null);
+    }
+    expect((await db.query("select project_id from public.project_versions where project_id = $1", [pendingProject])).rows).toHaveLength(0);
   });
 });
