@@ -12,11 +12,11 @@ export async function GET(request: NextRequest) {
   const type = params.get("type");
   if (hash && (type === "email" || type === "signup" || type === "recovery")) {
     const { error } = await db.auth.verifyOtp({ type: type as EmailOtpType, token_hash: hash });
-    if (!error) return NextResponse.redirect(url(type === "recovery" ? "/auth?mode=update" : "/studio"));
+    if (!error) return NextResponse.redirect(url(type === "recovery" ? "/auth?mode=update" : "/dashboard"));
   }
   if (code) {
     const { error } = await db.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(url("/studio"));
+    if (!error) return NextResponse.redirect(url("/dashboard"));
   }
   return NextResponse.redirect(url("/auth?error=link"));
 }

@@ -1,4 +1,4 @@
-project_id = "kreyx-studio"
+project_id = "asciora"
 [api]
 enabled = true
 port = 54321
@@ -22,8 +22,8 @@ enable_signup = true
 enable_signup = true
 enable_confirmations = true
 [auth.email.template.confirmation]
-subject = "Confirm your KREYX Studio account"
+subject = "Confirm your ASCIORA account"
 content_path = "./supabase/templates/confirmation.html"
 [auth.email.template.recovery]
-subject = "Reset your KREYX Studio password"
+subject = "Reset your ASCIORA password"
 content_path = "./supabase/templates/recovery.html"

@@ -13,6 +13,7 @@ const requestSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("save"), id, name, config: configSchema, revision: z.number().int().nonnegative(), source: asset, thumbnail: asset }),
   z.object({ op: z.literal("rename"), id, name }),
   z.object({ op: z.literal("favorite"), id, value: z.boolean() }),
+  z.object({ op: z.literal("favorite-preset"), preset: z.enum(presetIds), value: z.boolean() }),
   z.object({ op: z.literal("delete"), id }),
   z.object({ op: z.literal("duplicate"), id, target: id }),
   z.object({ op: z.literal("username"), name: z.string().trim().min(1).max(50) }),
@@ -114,6 +115,10 @@ export async function POST(request: NextRequest) {
       }
       case "favorite": {
         const result = await db.rpc("set_favorite", { project: cmd.id, enabled: cmd.value });
+        return result.error ? dbFail(result.error) : ok();
+      }
+      case "favorite-preset": {
+        const result = await db.rpc("set_favorite_preset", { template: cmd.preset, enabled: cmd.value });
         return result.error ? dbFail(result.error) : ok();
       }
       case "username": {

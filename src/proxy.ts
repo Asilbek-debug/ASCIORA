@@ -19,4 +19,4 @@ export async function proxy(request: NextRequest) {
   await db.auth.getClaims();
   return response;
 }
-export const config = { matcher: ["/studio/:path*", "/projects/:path*", "/favorites", "/profile", "/settings", "/admin", "/api/:path*", "/account-status"] };
+export const config = { matcher: ["/", "/templates", "/terms", "/privacy", "/usage", "/auth", "/dashboard", "/studio/:path*", "/projects/:path*", "/favorites", "/profile", "/settings", "/admin", "/api/:path*", "/account-status"] };

@@ -31,6 +31,7 @@ beforeAll(async () => {
     grant select, insert, delete on storage.objects to authenticated;
   `);
   await db.exec(await readFile("supabase/migrations/20261217000100_kreyx.sql", "utf8"));
+  await db.exec(await readFile("supabase/migrations/20261217000200_asciora_workspace.sql", "utf8"));
   for (const id of [owner, stranger, admin]) await db.query("insert into auth.users values($1,$2,'{}')", [id, id + "@example.test"]);
   await db.query("update public.profiles set role = 'admin' where id = $1", [admin]);
 });
@@ -70,6 +71,19 @@ describe("migration in PostgreSQL", () => {
     for (let i = 0; i < 19; i++) await db.query("select public.set_rating(3::smallint)");
     await expect(db.query("select public.set_rating(4::smallint)")).rejects.toThrow("Rate limit");
   });
+  it("isolates saved templates by account and supports removing favorites", async () => {
+    await identity(owner);
+    await db.query("select public.set_favorite_preset('hologram',true)");
+    await db.query("select public.set_favorite_preset('hologram',true)");
+    expect((await db.query("select preset_id from public.favorite_presets")).rows).toEqual([{ preset_id: "hologram" }]);
+    await identity(stranger);
+    expect((await db.query("select preset_id from public.favorite_presets")).rows).toHaveLength(0);
+    await db.query("select public.set_favorite_preset('hologram',false)");
+    await identity(owner);
+    expect((await db.query("select preset_id from public.favorite_presets")).rows).toHaveLength(1);
+    await db.query("select public.set_favorite_preset('hologram',false)");
+    expect((await db.query("select preset_id from public.favorite_presets")).rows).toHaveLength(0);
+  });
   it("server-side admin RPCs reject members and blocked accounts lose access", async () => {
     await identity(owner);
     await expect(db.query("select public.admin_overview()")).rejects.toMatchObject({ code: "42501" });
@@ -78,6 +92,10 @@ describe("migration in PostgreSQL", () => {
     const overview = await db.query<{ value: { projects: number; users: number } }>("select public.admin_overview() as value");
     expect(overview.rows[0].value).toMatchObject({ projects: 1, users: 3 });
     expect((await db.query("select public.admin_users('','',0) is not null as ok")).rows).toEqual([{ ok: true }]);
+    const sorted = await db.query<{ users: { id: string }[] }>("select public.admin_users('','',0,'projects',false) as users");
+    expect(sorted.rows[0].users[0].id).toBe(owner);
+    const active = await db.query<{ stats: { daily_active: number; monthly_active: number } }>("select public.admin_overview() as stats");
+    expect(active.rows[0].stats).toMatchObject({ daily_active: 1, monthly_active: 1 });
     expect((await db.query("select source_path from public.projects")).rows).toHaveLength(0);
     await db.query("select public.admin_set_status($1,true)", [owner]);
     await identity(owner);
