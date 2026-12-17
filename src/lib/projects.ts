@@ -1,5 +1,5 @@
 import type { Config } from "./config";
-import { localError } from "./local-error";
+import { localError, UserFacingError } from "./local-error";
 
 export type Project = {
   id: string; owner_id: string; name: string; config: Config; preset_id: Config["preset"];
@@ -13,8 +13,8 @@ export type Rating = { average: number; total: number; counts: number[] };
 export async function api<T = unknown>(body: object): Promise<T> {
   let response: Response;
   try { response = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
-  catch { throw new Error(localError(undefined, "Could not connect. Check your connection and try again.", "Serverga ulanib bo‘lmadi. Internet aloqasini tekshirib qayta urining.")); }
+  catch { throw new UserFacingError("Serverga ulanib bo‘lmadi. Internet aloqasini tekshiring va qayta urinib ko‘ring."); }
   const payload = await response.json().catch(() => null);
-  if (!response.ok || !payload) throw new Error(localError(payload?.error));
+  if (!response.ok || !payload) throw new UserFacingError(localError(payload?.error));
   return payload.data;
 }

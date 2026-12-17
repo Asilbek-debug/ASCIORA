@@ -6,6 +6,8 @@ import { bucket } from "@/lib/supabase/env";
 import { presetIds, type PresetId } from "@/lib/config";
 import type { Project } from "@/lib/projects";
 
+export const metadata = { title: "Animatsiya studiyasi", description: "Rasm yuklang, harakat qo‘shing va tayyor ASCII animatsiyani eksport qiling." };
+
 export default async function StudioPage({ searchParams }: { searchParams: Promise<{ id?: string; preset?: string; export?: string; new?: string; speed?: string; density?: string }> }) {
   const { db, profile, user } = await requireMember();
   const query = await searchParams;

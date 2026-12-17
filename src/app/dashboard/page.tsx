@@ -5,7 +5,7 @@ import { projectList } from "@/lib/project-list";
 import type { Rating } from "@/lib/projects";
 import { requireMember } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Boshqaruv paneli", description: "Saqlangan loyihalaringiz va sevimli shablonlaringizga qayting.", robots: { index: false, follow: false } };
 
 export default async function DashboardPage() {
   const { db } = await requireMember();

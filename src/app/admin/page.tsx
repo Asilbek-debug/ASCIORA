@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { Admin, type AdminUser, type Overview } from "@/components/admin";
 import { requireMember } from "@/lib/supabase/server";
 
+export const metadata = { title: "Ma’muriyat paneli", description: "Foydalanuvchilar, loyihalar va baholar statistikasini boshqaring." };
+
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ query?: string; filter?: string; page?: string; sort?: string; direction?: string }> }) {
   const { profile, db } = await requireMember();
   if (profile?.role !== "admin") notFound();

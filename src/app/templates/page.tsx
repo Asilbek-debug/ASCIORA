@@ -2,6 +2,8 @@ import { Templates } from "@/components/templates";
 import { session } from "@/lib/supabase/server";
 import { presetIds } from "@/lib/config";
 
+export const metadata = { title: "Tayyor shablonlar", description: "ASCIORA’da 10 ta tayyor animatsiya uslubini jonli ko‘ring va sinab ko‘ring." };
+
 export default async function TemplatesPage() {
   const auth = await session();
   if (auth?.profile?.status !== "active") return <Templates />;

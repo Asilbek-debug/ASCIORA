@@ -50,7 +50,6 @@
 .global-nav a:hover { color: var(--accent); }
 .global-actions { gap: 9px; }
 .global-divider { width: 1px; height: 27px; flex: 0 0 1px; background: var(--border); }
-.global-language { font: 700 10px var(--mono); }
 .global-theme { min-width: 33px; }
 .header-profile { width: 34px; height: 34px; flex: 0 0 34px; display: grid; place-items: center; border-radius: 50%; color: var(--accent); background: var(--accent-background); border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border)); font: 700 10px var(--mono); }
 .header-profile:hover { border-color: var(--accent); }
@@ -161,7 +160,7 @@
   .creator-link-compact { min-height: 36px; gap: 4px; padding: 3px 4px; }
   .creator-link-compact .creator-name { font-size: 11px; }
   .creator-link-compact small { font-size: 7px; letter-spacing: 0; }
-  .creator-link-compact .creator-arrow, .global-divider, .global-language svg { display: none; }
+  .creator-link-compact .creator-arrow, .global-divider { display: none; }
   .creator-link-compact .creator-icon { width: 17px; height: 13px; }
   .creator-link-compact .creator-icon svg { width: 8px; }
   .global-actions .icon-button, .header-profile { width: 25px; min-width: 25px; height: 27px; padding: 0; }

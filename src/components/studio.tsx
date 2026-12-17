@@ -15,11 +15,11 @@ import { Shell, type Member } from "./shell";
 import { Inspector, type InspectorTab } from "./inspector";
 import { Preview, type Clock } from "./preview";
 import { featured, PresetCards } from "./preset-cards";
-import { usePreferences } from "./preferences";
 import { ExportDialog } from "./export-dialog";
 import { paintMask, type MaskPoint, type MaskSelection } from "@/lib/masks";
 import { useTemplateFavorites } from "./template-favorites";
 import { localError } from "@/lib/local-error";
+import { aspectLabel, formatDateTime, formatNumber } from "@/lib/uzbek-format";
 import { Modal } from "./modal";
 
 type Input = { blob: Blob; pixels: PixelSource; title: string; path: string | null; demo: boolean };
@@ -36,10 +36,9 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
   tuning?: Partial<Pick<Config, "speed" | "density">>; favoriteIds?: PresetId[];
   recent?: { id: string; name: string; preset_id: PresetId }[]; openExport?: boolean;
 }) {
-  const { t } = usePreferences();
   const router = useRouter();
   const favorites = useTemplateFavorites(favoriteIds, !!member);
-  const [doc, setDoc] = useState<Doc>({ name: initial?.name ?? (member ? "Untitled project" : "Orbital Drift"), config: initial ? readConfig(initial.config) : { ...presetConfig(initialPreset ?? (member ? "portrait" : "cosmic")), ...tuning }, input: null });
+  const [doc, setDoc] = useState<Doc>({ name: initial?.name ?? (member ? "Nomsiz loyiha" : "Namuna loyiha"), config: initial ? readConfig(initial.config) : { ...presetConfig(initialPreset ?? (member ? "portrait" : "cosmic")), ...tuning }, input: null });
   const [project, setProject] = useState(initial);
   const [poster, setPoster] = useState(!initial?.source_path);
   const [before, setBefore] = useState(false);
@@ -112,8 +111,8 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
         state.current = next;
         setDoc(next);
         if (openExport && input) setExportOpen(true);
-        if (!input) setAlert(localError(undefined, "The original image is currently unavailable.", "Asl rasm hozir mavjud emas."));
-      } catch (e) { if (!cancel.value && inputSeq.current === requested) setAlert(localError(e, "Image loading failed.", "Rasm yuklanmadi.")); }
+        if (!input) setAlert("Loyihaning asl rasmini ochib bo‘lmadi.");
+      } catch (e) { if (!cancel.value && inputSeq.current === requested) setAlert(localError(e, "Rasmni yuklab bo‘lmadi.")); }
     }
     void start();
     return () => { cancel.value = true; };
@@ -181,19 +180,19 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
       update({ ...state.current, input: { blob, pixels, title, path: null, demo: false }, config: { ...state.current.config, masks: [] } });
       jump(0);
       void detectRegions(blob);
-    } catch (e) { if (id === inputSeq.current) setAlert(localError(e, "Image loading failed.", "Rasm yuklanmadi.")); }
+    } catch (e) { if (id === inputSeq.current) setAlert(localError(e, "Rasmni yuklab bo‘lmadi.")); }
     finally { if (id === inputSeq.current) setLoading(false); }
   }
-  const ingestFile = (image: File) => { void ingest(() => validateImage(image), image.name || "clipboard"); };
+  const ingestFile = (image: File) => { void ingest(() => validateImage(image), image.name || "Nusxalangan rasm"); };
   async function readClipboard() {
     try {
       const items = await navigator.clipboard.read();
       for (const item of items) {
         const mime = item.types.find(type => type.startsWith("image/"));
-        if (mime) { void ingest(async () => validateImage(await item.getType(mime)), "clipboard"); return; }
+        if (mime) { void ingest(async () => validateImage(await item.getType(mime)), "Nusxalangan rasm"); return; }
       }
-      setAlert(t("The clipboard does not contain an image.", "Clipboard ichida rasm yo‘q."));
-    } catch { setAlert(t("Clipboard access is unavailable. Press Ctrl+V or Cmd+V in Studio to paste.", "Clipboard’ga kirib bo‘lmadi. Studiyada Ctrl+V yoki Cmd+V tugmalarini bosing.")); }
+      setAlert("Nusxalash xotirasida rasm yo‘q.");
+    } catch { setAlert("Nusxalash xotirasini o‘qib bo‘lmadi. Studiyada Ctrl+V yoki Cmd+V tugmalarini bosing."); }
   }
   const clipboardHandler = useRef(ingestFile);
   useEffect(() => { clipboardHandler.current = ingestFile; });
@@ -212,20 +211,20 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
     if (!blob) return;
     const token = ++faceSeq.current;
     setSelection(null);
-    setFaceStatus(t("Detecting regions on this device…", "Hududlar shu qurilmada aniqlanmoqda…"));
+    setFaceStatus("Harakatlanadigan joylar qurilmangizda aniqlanmoqda…");
     try {
       const { autoMasks } = await import("@/lib/face");
       const result = await autoMasks(blob);
       if (token !== faceSeq.current) return;
       set("masks", result.faces ? [...result.masks, ...guessedMasks().filter(m => m.kind === "foliage")].slice(0, 24) : guessedMasks());
       setFaceStatus(result.segmented
-        ? t(`${result.faces} face(s) and ${result.segmented} segmented hair or clothing region(s).`, `${result.faces} ta yuz va soch yoki kiyimga tegishli ${result.segmented} ta maska aniqlandi.`)
-        : result.faces ? t(`${result.faces} face region(s) detected.`, `${result.faces} ta yuz hududi aniqlandi.`)
-        : t("No face detected. Using cinematic motion and estimated regions.", "Yuz aniqlanmadi. Kamera harakati va taxminiy maskalar qo‘llanmoqda."));
+        ? `${formatNumber(result.faces)} ta yuz topildi. Soch va kiyimda harakat berish uchun ${formatNumber(result.segmented)} ta joy belgilandi.`
+        : result.faces ? `${formatNumber(result.faces)} ta yuz topildi.`
+        : "Rasmda yuz topilmadi. Kamera harakati va taxminan belgilangan joylar qo‘llanadi.");
     } catch {
       if (token !== faceSeq.current) return;
       if (!state.current.config.masks.length) set("masks", guessedMasks());
-      setFaceStatus(t("The landmark model could not load. Estimated masks are ready to edit.", "Yuz modeli yuklanmadi. Taxminiy maskalarni tahrirlashingiz mumkin."));
+      setFaceStatus("Yuzni aniqlash vositasi yuklanmadi. Taxminan belgilangan joylarni qo‘lda sozlashingiz mumkin.");
     }
   }
   function chooseTab(tab: InspectorTab) {
@@ -292,7 +291,7 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
           renderer.render(w, h, snap.config, clock.current.time);
           thumbnail = await put(await canvasBlob(canvas));
         } finally { renderer.dispose(); canvas.width = canvas.height = 1; }
-        const name = (copyName ?? snap.name).trim() || "Untitled project";
+        const name = (copyName ?? snap.name).trim() || "Nomsiz loyiha";
         const row = await api<Project>({ op: "save", id, revision: copy ? 0 : version.current?.revision ?? 0, name, config: snap.config, source: path, thumbnail });
         if (copy) { setCopied(row); copyDialog.current?.close(); return; }
         if (path) paths.current.set(input.blob, path);
@@ -304,7 +303,7 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
       } catch (error) {
         if (uploads.length) await storage.remove(uploads).catch(() => {});
         if (!copy) setSaved("error");
-        setAlert(error instanceof Error ? error.message : "Project save failed.");
+        setAlert(localError(error, "Loyihani saqlab bo‘lmadi."));
       }
     };
     job.current = write().finally(() => {
@@ -340,7 +339,7 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
   async function viewVersions() {
     if (!project) return;
     const { data, error } = await browser().from("project_versions").select("name,config,source_path,thumbnail_path,revision,created_at").eq("project_id", project.id).order("revision", { ascending: false }).limit(100);
-    if (error) { setAlert(error.message); return; }
+    if (error) { setAlert(localError(error, "Loyiha tarixini ochib bo‘lmadi.")); return; }
     setVersions(data ?? []); setShowVersions(true);
   }
   async function restore(row: ProjectVersion) {
@@ -360,63 +359,63 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
       if (id !== inputSeq.current) return;
       setPoster(next.demo); setBefore(false); setSelection(null);
       update({ name: row.name, config: readConfig(row.config), input: next });
-    } catch (error) { if (id === inputSeq.current) setAlert(error instanceof Error ? error.message : "Version could not be restored."); }
+    } catch (error) { if (id === inputSeq.current) setAlert(localError(error, "Loyihaning bu nusxasini tiklab bo‘lmadi.")); }
     finally { if (id === inputSeq.current) setLoading(false); }
   }
   function fromUrl(event: FormEvent) {
     event.preventDefault();
-    let title = "linked-image";
+    let title = "Havoladagi rasm";
     try { title = new URL(url).pathname.split("/").at(-1)?.slice(0, 100) || title; } catch {}
     setUrlOpen(false);
     void ingest(() => fetchImage(url), title);
   }
   const actions = member ? <>
-    <button className="button toolbar-save" type="button" onClick={() => void save()} disabled={!source || saved === "saving"}><Save size={16} /><span>{t("Save", "Saqlash")}</span></button>
-    <button className="button primary" type="button" onClick={() => setExportOpen(true)} disabled={!source}><ArrowDownToLine size={16} />{t("Export", "Eksport")}</button>
+    <button className="button toolbar-save" type="button" aria-label="Saqlash" onClick={() => void save()} disabled={!source || saved === "saving"}><Save size={16} /><span>Saqlash</span></button>
+    <button className="button primary" type="button" onClick={() => setExportOpen(true)} disabled={!source}><ArrowDownToLine size={16} />Eksport qilish</button>
   </> : <>
-    <Link className="button toolbar-save" href="/auth"><Save size={16} /><span>{t("Save", "Saqlash")}</span></Link>
-    <Link className="button primary" href="/auth"><ArrowDownToLine size={16} />{t("Export", "Eksport")}</Link>
+    <Link className="button toolbar-save" href="/auth" aria-label="Saqlash"><Save size={16} /><span>Saqlash</span></Link>
+    <Link className="button primary" href="/auth"><ArrowDownToLine size={16} />Eksport qilish</Link>
   </>;
-  return <Shell member={member} title={t("Studio", "Studiya")} actions={actions}>
+  return <Shell member={member} title="Animatsiya studiyasi" actions={actions}>
     <main className="studio">
       <div className="page-heading">
-        <div><div className="heading-kicker"><Clapperboard size={15} />{t("Motion workspace", "Harakat maydoni")}</div><h1>{t("ASCII Motion Studio", "ASCII animatsiya studiyasi")}</h1><p>{t("Turn still images into moving ASCII artwork.", "Rasmlarni harakatlanuvchi ASCII asariga aylantiring.")}</p></div>
+        <div><div className="heading-kicker"><Clapperboard size={15} />ASCII ASAR YARATISH</div><h1>Animatsiya studiyasi</h1><p>Rasm yuklang, harakat qo‘shing va tayyor animatsiyani saqlang.</p></div>
         {member ? <Link className="button" href="/studio?new=1" onClick={event => {
           if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
             event.preventDefault();
             router.push("/studio?new=" + crypto.randomUUID());
           }
-        }}><Plus size={17} />{t("New project", "Yangi loyiha")}</Link> : <Link className="button" href="/auth"><Plus size={17} />{t("New project", "Yangi loyiha")}</Link>}
+        }}><Plus size={17} />Yangi loyiha</Link> : <Link className="button" href="/auth"><Plus size={17} />Yangi loyiha</Link>}
       </div>
-      {alert && <div className="notice error studio-alert" role="alert">{alert}<button type="button" className="icon-button" aria-label={t("Dismiss", "Yopish")} onClick={() => setAlert("")}><X size={16} /></button></div>}
-      {copied && <div className="workspace-toast" role="status"><Check size={16} />{t("Project copy saved", "Loyiha nusxasi saqlandi")} <Link className="text-link" href={`/studio?id=${copied.id}`}>{t("Open", "Ochish")} <ArrowRight size={15} /></Link><button type="button" className="icon-button" onClick={() => setCopied(undefined)} aria-label={t("Dismiss", "Yopish")}><X size={15} /></button></div>}
+      {alert && <div className="notice error studio-alert" role="alert">{alert}<button type="button" className="icon-button" aria-label="Yopish" onClick={() => setAlert("")}><X size={16} /></button></div>}
+      {copied && <div className="workspace-toast" role="status"><Check size={16} />Loyiha nusxasi saqlandi <Link className="text-link" href={`/studio?id=${copied.id}`}>Ochish <ArrowRight size={15} /></Link><button type="button" className="icon-button" onClick={() => setCopied(undefined)} aria-label="Yopish"><X size={15} /></button></div>}
       <div className="studio-grid">
         <div className="studio-tools">
-          <section className="panel source-panel" aria-label={t("Source image", "Manba rasmi")}>
-            <div className="source-meta"><span className="source-icon"><FileImage size={18} /></span><div><strong>{t("Source image", "Manba rasmi")}</strong><small>{doc.input?.demo ? t("Astronaut · sample image", "Astronavt · namuna rasm") : doc.input?.title ?? t("Select an image to begin", "Boshlash uchun rasm tanlang")}</small></div></div>
+          <section className="panel source-panel" aria-label="Asl rasm">
+            <div className="source-meta"><span className="source-icon"><FileImage size={18} /></span><div><strong>Asl rasm</strong><small>{doc.input?.demo ? "Fazogir surati" : doc.input?.title ?? "Boshlash uchun rasm tanlang"}</small></div></div>
             {member ? <div className="source-actions">
-              <input ref={attach} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(e: ChangeEvent<HTMLInputElement>) => { if (e.target.files?.[0]) ingestFile(e.target.files[0]); e.target.value = ""; }} aria-label={t("Choose image file", "Rasm faylini tanlash")} />
-              <button type="button" className="button compact" onClick={() => file.current?.click()}><Upload size={15} />{t("Upload image", "Rasm yuklash")}</button>
-              <button type="button" className="button compact" onClick={() => setUrlOpen(v => !v)} aria-expanded={urlOpen}><Link2 size={15} />{t("Import URL", "URL orqali")}</button>
-              <button type="button" className="button compact" onClick={() => void readClipboard()} title={t("Paste image", "Rasmni joylash")} aria-label={t("Paste image", "Rasmni joylash")}><ClipboardPaste size={15} /></button>
-            </div> : <Link href="/auth" className="button compact"><Upload size={15} />{t("Import image", "Rasm yuklash")}</Link>}
-            {urlOpen && <form className="url-form" onSubmit={fromUrl}><input type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://…" required aria-label={t("Image URL", "Rasm manzili")} /><button className="button compact primary">{t("Load", "Yuklash")}</button></form>}
+              <input ref={attach} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(e: ChangeEvent<HTMLInputElement>) => { if (e.target.files?.[0]) ingestFile(e.target.files[0]); e.target.value = ""; }} aria-label="Rasm faylini tanlash" />
+              <button type="button" className="button compact" onClick={() => file.current?.click()}><Upload size={15} />Rasm yuklash</button>
+              <button type="button" className="button compact" onClick={() => setUrlOpen(v => !v)} aria-expanded={urlOpen}><Link2 size={15} />Havola orqali yuklash</button>
+              <button type="button" className="button compact" onClick={() => void readClipboard()} title="Nusxalangan rasmni qo‘yish" aria-label="Nusxalangan rasmni qo‘yish"><ClipboardPaste size={15} /></button>
+            </div> : <Link href="/auth" className="button compact"><Upload size={15} />Rasm yuklash</Link>}
+            {urlOpen && <form className="url-form" onSubmit={fromUrl}><input type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://…" required aria-label="Rasm manzili" /><button className="button compact primary">Yuklash</button></form>}
           </section>
-          {member && <nav className="panel studio-tool-links" aria-label={t("Studio tools", "Studiya vositalari")}>
-            <a className="nav-item" href="#studio-presets"><LayoutGrid size={16} />{t("Templates", "Shablonlar")}</a>
-            <button className="nav-item" type="button" onClick={() => chooseTab("Motion")}><Sparkles size={16} />{t("Effects", "Effektlar")}</button>
-            <button className="nav-item" type="button" onClick={() => chooseTab("Masks")}><Crosshair size={16} />{t("Masks", "Maskalar")}</button>
-            <Link className="nav-item" href="/projects"><FolderOpen size={16} />{t("Projects", "Loyihalar")}</Link>
-            <button className="nav-item" type="button" onClick={() => { setAlert(""); copyDialog.current?.showModal(); }} disabled={!source || copying || saved === "saving"}><Save size={16} />{t("Save As", "Boshqa nomda saqlash")}</button>
-            <button className="nav-item" type="button" onClick={() => { setAlert(""); void save(doc.name.slice(0, 92) + t(" (copy)", " (nusxa)")); }} disabled={!source || copying || saved === "saving"}><Copy size={16} />{t("Duplicate", "Nusxalash")}</button>
+          {member && <nav className="panel studio-tool-links" aria-label="Studiya vositalari">
+            <a className="nav-item" href="#studio-presets"><LayoutGrid size={16} />Tayyor shablonlar</a>
+            <button className="nav-item" type="button" onClick={() => chooseTab("Motion")}><Sparkles size={16} />Effektlar</button>
+            <button className="nav-item" type="button" onClick={() => chooseTab("Masks")}><Crosshair size={16} />Maskalar</button>
+            <Link className="nav-item" href="/projects"><FolderOpen size={16} />Loyihalar</Link>
+            <button className="nav-item" type="button" onClick={() => { setAlert(""); copyDialog.current?.showModal(); }} disabled={!source || copying || saved === "saving"}><Save size={16} />Yangi nom bilan saqlash</button>
+            <button className="nav-item" type="button" onClick={() => { setAlert(""); void save(doc.name.slice(0, 92) + " (nusxa)"); }} disabled={!source || copying || saved === "saving"}><Copy size={16} />Nusxalash</button>
           </nav>}
         </div>
         <div className="work-column">
-          <section className="panel preview-panel" aria-label={t("Preview and timeline", "Ko‘rish va vaqt boshqaruvi")}>
-            <div className="panel-head"><span><span className="live-dot" />{t("Live Preview", "Jonli ko‘rish")}</span><div className="preview-tools">
-              {member && <><button className="icon-button" type="button" aria-label={t("Undo", "Bekor qilish")} title={t("Undo", "Bekor qilish")} disabled={!history.past} onClick={() => navigateHistory("past")}><Undo2 size={16} /></button><button className="icon-button" type="button" aria-label={t("Redo", "Qaytarish")} title={t("Redo", "Qaytarish")} disabled={!history.future} onClick={() => navigateHistory("future")}><Redo2 size={16} /></button></>}
-              <button className={"button compact " + (before ? "active-button" : "")} type="button" onClick={() => setBefore(v => !v)} aria-pressed={before} disabled={!source}><ArrowLeftRight size={14} /><span>{t("Compare", "Taqqoslash")}</span></button>
-              <button type="button" className="icon-button" title={t("Fullscreen", "To‘liq ekran")} aria-label={t("Fullscreen", "To‘liq ekran")} onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else if (viewport.current?.requestFullscreen) void viewport.current.requestFullscreen().catch(() => setExpanded(true)); else setExpanded(true); }}><Expand size={16} /></button>
+          <section className="panel preview-panel" aria-label="Jonli natija va ijro boshqaruvi">
+            <div className="panel-head"><span><span className="live-dot" />Jonli natija</span><div className="preview-tools">
+              {member && <><button className="icon-button" type="button" aria-label="Bekor qilish" title="Bekor qilish" disabled={!history.past} onClick={() => navigateHistory("past")}><Undo2 size={16} /></button><button className="icon-button" type="button" aria-label="Qayta qo‘llash" title="Qayta qo‘llash" disabled={!history.future} onClick={() => navigateHistory("future")}><Redo2 size={16} /></button></>}
+              <button className={"button compact " + (before ? "active-button" : "")} type="button" onClick={() => setBefore(v => !v)} aria-pressed={before} disabled={!source}><ArrowLeftRight size={14} /><span>Oldin va keyin</span></button>
+              <button type="button" className="icon-button" title="To‘liq ekran" aria-label="To‘liq ekran" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else if (viewport.current?.requestFullscreen) void viewport.current.requestFullscreen().catch(() => setExpanded(true)); else setExpanded(true); }}><Expand size={16} /></button>
             </div></div>
             <div ref={viewport} className={"viewport " + (drag ? "drop-target " : "") + (expanded ? "expanded-preview" : "")}
               onDragOver={e => { if (member) { e.preventDefault(); setDrag(true); } }}
@@ -424,54 +423,54 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
               onDrop={e => { e.preventDefault(); setDrag(false); const image = e.dataTransfer.files[0]; if (member && image) ingestFile(image); }}>
               <div className="stage"><span className="corner tl" /><span className="corner tr" /><span className="corner bl" /><span className="corner br" />
                 <Preview source={source} config={config} clock={clock} before={before || !!selection} onEnd={() => setPlaying(false)} onTime={mark} onMask={selection ? placeMask : undefined} maskIndex={selection?.index} poster={poster ? `/media/${config.preset}.webp` : undefined} />
-                <span className="preview-indicator"><CircleDot size={12} />{selection ? t("Mask preview", "Maska ko‘rinishi") : before ? t("Original", "Asl rasm") : "ASCII"}</span>
+                <span className="preview-indicator"><CircleDot size={12} />{selection ? "Belgilangan joylar" : before ? "Asl rasm" : "ASCII"}</span>
               </div>
-              <button type="button" className="icon-button exit-fullscreen" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); setExpanded(false); }} aria-label={t("Exit fullscreen", "To‘liq ekrandan chiqish")}><X size={19} /></button>
-              {loading && <div className="stage-loading"><LoaderCircle size={19} className="spinner" />{t("Loading image…", "Rasm yuklanmoqda…")}</div>}
-              {drag && <div className="stage-loading"><ImagePlus size={21} />{t("Drop image to import", "Rasmni shu yerga tashlang")}</div>}
-              <div className="stage-caption"><span>{member ? doc.name : "Orbital Drift"}</span><span>{config.aspect === "original" ? t("Original", "Asl rasm") : config.aspect} <b>·</b> {config.fps} FPS</span></div>
+              <button type="button" className="icon-button exit-fullscreen" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); setExpanded(false); }} aria-label="To‘liq ekrandan chiqish"><X size={19} /></button>
+              {loading && <div className="stage-loading"><LoaderCircle size={19} className="spinner" />Rasm yuklanmoqda…</div>}
+              {drag && <div className="stage-loading"><ImagePlus size={21} />Rasmni shu yerga sudrab keltiring</div>}
+              <div className="stage-caption"><span>{doc.name}</span><span>{aspectLabel(config.aspect)} <b>·</b> {config.fps} kadr/soniya</span></div>
             </div>
             <div className="timeline">
               <div className="play-controls">
-                <button type="button" className="play-button" onClick={switchPlayback} aria-label={playing ? t("Pause", "Pauza") : t("Play", "Ijro")}>{playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}</button>
-                <button type="button" className="icon-button" aria-label={t("Restart", "Qayta boshlash")} title={t("Restart", "Qayta boshlash")} onClick={() => jump(0)}><RotateCcw size={17} /></button>
+                <button type="button" className="play-button" onClick={switchPlayback} aria-label={playing ? "To‘xtatib turish" : "Ijro etish"}>{playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}</button>
+                <button type="button" className="icon-button" aria-label="Qayta boshlash" title="Qayta boshlash" onClick={() => jump(0)}><RotateCcw size={17} /></button>
               </div>
               <span className="timecode">{stamp(seconds)}<span> / {stamp(config.duration)}</span></span>
-              <input ref={timeline} type="range" className="timeline-range" min={0} max={config.duration} step={.01} defaultValue={0} onChange={e => jump(Number(e.target.value))} aria-label={t("Timeline", "Vaqt chizig‘i")} style={progressElement(seconds, config.duration)} />
-              {member ? <button type="button" className={"icon-button " + (config.loop ? "active-icon" : "")} onClick={() => set("loop", !config.loop)} aria-pressed={config.loop} aria-label={t("Loop", "Takrorlash")}><Repeat2 size={18} /></button> : <span className="icon-button active-icon" title={t("Loop enabled", "Takrorlash yoqilgan")}><Repeat2 size={18} /></span>}
+              <input ref={timeline} type="range" className="timeline-range" min={0} max={config.duration} step={.01} defaultValue={0} onChange={e => jump(Number(e.target.value))} aria-label="Ijro o‘rni" style={progressElement(seconds, config.duration)} />
+              {member ? <button type="button" className={"icon-button " + (config.loop ? "active-icon" : "")} onClick={() => set("loop", !config.loop)} aria-pressed={config.loop} aria-label="Takrorlash"><Repeat2 size={18} /></button> : <span className="icon-button active-icon" title="Takrorlash yoqilgan"><Repeat2 size={18} /></span>}
             </div>
             {member && <div className="timeline-settings">
-              <label>{t("Duration", "Davomiylik")}<input aria-label={t("Duration in seconds", "Davomiylik soniyalarda")} type="number" min={1} max={60} value={config.duration} onChange={event => set("duration", Math.max(1, Math.min(60, Number(event.target.value))))} /></label>
-              <label>FPS<select aria-label="FPS" value={config.fps} onChange={event => set("fps", Number(event.target.value) as Config["fps"])}>{[24,30,60].map(fps => <option key={fps}>{fps}</option>)}</select></label>
-              <button type="button" className="button compact" onClick={() => chooseTab("Canvas")}>{t("Zoom & ratio", "Masshtab va nisbat")}</button>
+              <label>Davomiylik<input aria-label="Davomiylik soniyalarda" type="number" min={1} max={60} value={config.duration} onChange={event => set("duration", Math.max(1, Math.min(60, Number(event.target.value))))} /></label>
+              <label>Soniyasiga kadrlar<select value={config.fps} onChange={event => set("fps", Number(event.target.value) as Config["fps"])}>{[24,30,60].map(fps => <option key={fps}>{fps}</option>)}</select></label>
+              <button type="button" className="button compact" onClick={() => chooseTab("Canvas")}>Masshtab va tomonlar nisbati</button>
             </div>}
           </section>
         </div>
         <Inspector config={config} guest={!member} set={set} reset={() => apply(config.preset)} tab={inspectorTab} selectTab={chooseTab} selection={selection} selectMask={setSelection} detect={() => void detectRegions()} faceStatus={faceStatus} />
       </div>
       {member && <div className="project-toolbar">
-        <label className="field inline"><span>{t("Project name", "Loyiha nomi")}</span><input aria-label={t("Project name", "Loyiha nomi")} maxLength={100} value={doc.name} onChange={e => update({ ...state.current, name: e.target.value }, "name")} /></label>
+        <label className="field inline"><span>Loyiha nomi</span><input aria-label="Loyiha nomi" maxLength={100} value={doc.name} onChange={e => update({ ...state.current, name: e.target.value }, "name")} /></label>
         <span role="status" className="save-status">{saved === "saving" ? <LoaderCircle className="spinner" size={15} /> : saved === "saved" ? <Check size={15} /> : <Cloud size={15} />}
-          {({ idle: t("Ready", "Tayyor"), pending: t("Unsaved changes", "Saqlanmagan"), saving: t("Saving…", "Saqlanmoqda…"), saved: t("Saved", "Saqlangan"), error: t("Could not save", "Saqlanmadi") })[saved]}</span>
-        {project && <button className="button compact" type="button" onClick={() => void viewVersions()}><History size={15} />{t("Versions", "Versiyalar")}<ChevronDown size={14} /></button>}
+          {({ idle: "Tayyor", pending: "O‘zgarishlar saqlanmagan", saving: "Saqlanmoqda…", saved: "Saqlangan", error: "Saqlanmadi" })[saved]}</span>
+        {project && <button className="button compact" type="button" onClick={() => void viewVersions()}><History size={15} />Loyiha tarixi<ChevronDown size={14} /></button>}
       </div>}
       <section className="presets-section" id="studio-presets">
-        <div className="section-head"><div><h2><Sparkles size={18} />{t("Motion presets", "Harakat shablonlari")}</h2><p>{t("Give your artwork a starting point.", "Asaringiz uchun boshlang‘ich uslub tanlang.")}</p></div><Link className="text-link" href="/templates">{t("View all presets", "Barcha shablonlar")}<ArrowRight size={16} /></Link></div>
+        <div className="section-head"><div><h2><Sparkles size={18} />Tayyor shablonlar</h2><p>Animatsiyangizga mos uslubni tanlang.</p></div><Link className="text-link" href="/templates">Barcha shablonlar<ArrowRight size={16} /></Link></div>
         {favorites.feedback && <p className={favorites.feedback.error ? "notice error" : "workspace-toast"} role={favorites.feedback.error ? "alert" : "status"}>{favorites.feedback.text}</p>}
         <PresetCards ids={featured.includes(config.preset) ? featured : [config.preset, ...featured.slice(0, 3)]} {...favorites} active={config.preset} apply={apply} source={demo} />
       </section>
-      {!!recent.length && <section className="presets-section"><div className="section-head"><h2>{t("Recent projects", "Oxirgi loyihalar")}</h2><Link href="/projects" className="text-link">{t("My Projects", "Loyihalarim")} <ArrowRight size={16} /></Link></div><div className="recent-grid">{recent.map(p => <Link className="panel recent-item" key={p.id} href={`/studio?id=${p.id}`}><strong>{p.name}</strong><small>{presetsById[p.preset_id].name}</small><ArrowRight size={17} /></Link>)}</div></section>}
+      {!!recent.length && <section className="presets-section"><div className="section-head"><h2>So‘nggi loyihalar</h2><Link href="/projects" className="text-link">Mening loyihalarim <ArrowRight size={16} /></Link></div><div className="recent-grid">{recent.map(p => <Link className="panel recent-item" key={p.id} href={`/studio?id=${p.id}`}><strong>{p.name}</strong><small>{presetsById[p.preset_id].name}</small><ArrowRight size={17} /></Link>)}</div></section>}
     </main>
     <dialog className="dialog" ref={copyDialog} aria-labelledby="copy-title">
       <form className="stack" onSubmit={event => { event.preventDefault(); void save(String(new FormData(event.currentTarget).get("name") ?? "")); }}>
-        <div className="dialog-head"><h2 id="copy-title">{t("Save As", "Boshqa nomda saqlash")}</h2><button className="icon-button" type="button" onClick={() => copyDialog.current?.close()} aria-label={t("Close", "Yopish")}><X size={18} /></button></div>
-        <label className="field"><span>{t("Copy name", "Nusxa nomi")}</span><input name="name" key={doc.name} defaultValue={doc.name.slice(0, 92) + t(" (copy)", " (nusxa)")} maxLength={100} required /></label>
+        <div className="dialog-head"><h2 id="copy-title">Yangi nom bilan saqlash</h2><button className="icon-button" type="button" onClick={() => copyDialog.current?.close()} aria-label="Yopish"><X size={18} /></button></div>
+        <label className="field"><span>Nusxa nomi</span><input name="name" key={doc.name} defaultValue={doc.name.slice(0, 92) + " (nusxa)"} maxLength={100} required /></label>
         {alert && <p className="notice error" role="alert">{alert}</p>}
-        <button className="button primary" type="submit" disabled={copying}>{copying ? t("Saving…", "Saqlanmoqda…") : t("Save copy", "Nusxani saqlash")}</button>
+        <button className="button primary" type="submit" disabled={copying}>{copying ? "Saqlanmoqda…" : "Nusxani saqlash"}</button>
       </form>
     </dialog>
     {exportOpen && source && <ExportDialog source={source} config={config} name={doc.name} time={clock.current.time} close={() => setExportOpen(false)} />}
-    {showVersions && <Modal label={t("Version history", "Versiyalar tarixi")} close={() => setShowVersions(false)}><div className="dialog-head"><h2>{t("Version history", "Versiyalar tarixi")}</h2><button type="button" className="icon-button" onClick={() => setShowVersions(false)} aria-label={t("Close", "Yopish")}><X size={18} /></button></div><div className="version-list">{versions.map(v => <div key={v.revision} className="version-row"><div><strong>{v.name} · v{v.revision}</strong><small>{new Date(v.created_at).toLocaleString()}</small></div><button className="button compact" type="button" onClick={() => void restore(v)}>{t("Restore", "Tiklash")}</button></div>)}</div></Modal>}
+    {showVersions && <Modal label="Loyiha tarixi" close={() => setShowVersions(false)}><div className="dialog-head"><h2>Loyiha tarixi</h2><button type="button" className="icon-button" onClick={() => setShowVersions(false)} aria-label="Yopish"><X size={18} /></button></div><div className="version-list">{versions.map(v => <div key={v.revision} className="version-row"><div><strong>{v.name} · {formatNumber(v.revision)}-nusxa</strong><small>{formatDateTime(v.created_at)}</small></div><button className="button compact" type="button" onClick={() => void restore(v)}>Tiklash</button></div>)}</div></Modal>}
   </Shell>;
 }
 

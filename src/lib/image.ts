@@ -87,15 +87,23 @@ export type PixelSource = { pixels: Uint8ClampedArray; width: number; height: nu
 
 export async function decodeImage(blob: Blob, limit = 1024): Promise<PixelSource> {
   if (typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined") {
-    const worker = new Worker(new URL("./image.worker.ts", import.meta.url));
+    let worker: Worker | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
+      const decoder = new Worker(new URL("./image.worker.ts", import.meta.url));
+      worker = decoder;
       return await new Promise<PixelSource>((resolve, reject) => {
-        worker.onmessage = ({ data }) => data.error ? reject(new Error(data.error)) : resolve(data);
-        worker.onerror = reject;
-        worker.postMessage({ blob, limit });
+        timeout = setTimeout(() => reject(new Error("Image worker stopped responding.")), 4000);
+        decoder.onmessage = ({ data }) => data.error ? reject(new Error(data.error)) : resolve(data);
+        decoder.onerror = reject;
+        decoder.onmessageerror = reject;
+        decoder.postMessage({ blob, limit });
       });
     } catch { /* Canvas fallback also supports browsers with restricted workers. */ }
-    finally { worker.terminate(); }
+    finally {
+      clearTimeout(timeout);
+      worker?.terminate();
+    }
   }
   const bitmap = await createImageBitmap(blob);
   const ratio = bitmap.width / bitmap.height;

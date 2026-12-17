@@ -32,6 +32,7 @@ beforeAll(async () => {
   `);
   await db.exec(await readFile("supabase/migrations/20261217000100_kreyx.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/20261217000200_asciora_workspace.sql", "utf8"));
+  await db.exec(await readFile("supabase/migrations/20261217000300_uzbek_preset_labels.sql", "utf8"));
   for (const id of [owner, stranger, admin]) await db.query("insert into auth.users values($1,$2,'{}')", [id, id + "@example.test"]);
   await db.query("update public.profiles set role = 'admin' where id = $1", [admin]);
 });
@@ -88,9 +89,13 @@ describe("migration in PostgreSQL", () => {
     await identity(owner);
     await expect(db.query("select public.admin_overview()")).rejects.toMatchObject({ code: "42501" });
     await expect(db.query("update public.profiles set role='admin'")).rejects.toMatchObject({ code: "42501" });
+    await db.query("select public.record_export('cosmic','webm',3840,2160)");
     await identity(admin);
-    const overview = await db.query<{ value: { projects: number; users: number } }>("select public.admin_overview() as value");
-    expect(overview.rows[0].value).toMatchObject({ projects: 1, users: 3 });
+    const overview = await db.query<{ value: unknown }>("select public.admin_overview() as value");
+    expect(overview.rows[0].value).toMatchObject({
+      projects: 1, users: 3, exports: 1, today: 1, month: 1, rating: { total: 2, average: 4 },
+      presets: expect.arrayContaining([expect.objectContaining({ name: "Kosmik harakat", exports: 1 })]),
+    });
     expect((await db.query("select public.admin_users('','',0) is not null as ok")).rows).toEqual([{ ok: true }]);
     const sorted = await db.query<{ users: { id: string }[] }>("select public.admin_users('','',0,'projects',false) as users");
     expect(sorted.rows[0].users[0].id).toBe(owner);
@@ -98,6 +103,8 @@ describe("migration in PostgreSQL", () => {
     expect(active.rows[0].stats).toMatchObject({ daily_active: 1, monthly_active: 1 });
     expect((await db.query("select source_path from public.projects")).rows).toHaveLength(0);
     await db.query("select public.admin_set_status($1,true)", [owner]);
+    const filtered = await db.query<{ users: { id: string }[] }>("select public.admin_users($1,'blocked',0) as users", [owner.toUpperCase()]);
+    expect(filtered.rows[0].users.map(user => user.id)).toEqual([owner]);
     await identity(owner);
     expect((await db.query("select id from public.projects")).rows).toHaveLength(0);
     await expect(db.query("select public.set_username('Blocked')")).rejects.toMatchObject({ code: "42501" });

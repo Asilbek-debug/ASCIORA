@@ -50,7 +50,10 @@ async function emptyFolder(storage: ReturnType<typeof service>["storage"], folde
 }
 
 export async function POST(request: NextRequest) {
-  if (request.headers.get("origin") !== request.nextUrl.origin || !request.headers.get("content-type")?.startsWith("application/json")) return fail("Invalid origin or request type.", 403);
+  // Next.js can normalize the URL hostname to localhost on a local server.
+  const host = request.headers.get("host") ?? request.nextUrl.host;
+  const origin = `${request.nextUrl.protocol}//${host}`;
+  if (request.headers.get("origin") !== origin || !request.headers.get("content-type")?.startsWith("application/json")) return fail("Invalid origin or request type.", 403);
   const body = await readBody(request);
   const parsed = requestSchema.safeParse(body);
   if (!parsed.success) return fail("Invalid request.", 400);
@@ -87,7 +90,7 @@ export async function POST(request: NextRequest) {
         try {
           const source = await copy(data.source_path);
           const thumbnail = await copy(data.thumbnail_path);
-          const result = await db.rpc("save_project", { project_id: cmd.target, expected: 0, project_name: data.name.slice(0, 93) + " (copy)", settings: data.config, original: source, thumb: thumbnail });
+          const result = await db.rpc("save_project", { project_id: cmd.target, expected: 0, project_name: data.name.slice(0, 92) + " (nusxa)", settings: data.config, original: source, thumb: thumbnail });
           if (result.error && newlyCopied.length) await assets.remove(newlyCopied);
           return result.error ? dbFail(result.error) : ok(result.data);
         } catch (error) {

@@ -3,20 +3,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { configured } from "@/lib/supabase/env";
 import { server } from "@/lib/supabase/server";
 
+const redirect = (path: string) => new NextResponse(null, { status: 307, headers: { Location: path } });
+
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
-  const url = (path: string) => new URL(path, request.nextUrl.origin);
-  if (!configured) return NextResponse.redirect(url("/auth"));
+  if (!configured) return redirect("/auth");
   const db = await server();
   const hash = params.get("token_hash"), code = params.get("code");
   const type = params.get("type");
   if (hash && (type === "email" || type === "signup" || type === "recovery")) {
     const { error } = await db.auth.verifyOtp({ type: type as EmailOtpType, token_hash: hash });
-    if (!error) return NextResponse.redirect(url(type === "recovery" ? "/auth?mode=update" : "/dashboard"));
+    if (!error) return redirect(type === "recovery" ? "/auth?mode=update" : "/dashboard");
   }
   if (code) {
     const { error } = await db.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(url("/dashboard"));
+    if (!error) return redirect("/dashboard");
   }
-  return NextResponse.redirect(url("/auth?error=link"));
+  return redirect("/auth?error=link");
 }

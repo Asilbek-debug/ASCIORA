@@ -7,6 +7,7 @@ import "./brand.css";
 import "./workspace.css";
 import { Preferences } from "@/components/preferences";
 import { GlobalHeader } from "@/components/global-header";
+import { FormValidation } from "@/components/form-validation";
 import { brand, siteOrigin } from "@/lib/brand";
 import { session } from "@/lib/supabase/server";
 
@@ -19,14 +20,14 @@ export const metadata: Metadata = {
     icon: [{ url: "/favicon.ico", sizes: "64x64" }, { url: "/brand/favicon.svg", type: "image/svg+xml" }],
     apple: [{ url: "/brand/apple-touch-icon.png", sizes: "180x180" }],
   },
-  openGraph: { title: brand.title, description: brand.description, images: [{ url: "/brand/og-image.png", width: 1200, height: 630, alt: "ASCIORA — Bring Characters to Life" }], type: "website", siteName: brand.name },
+  openGraph: { title: brand.title, description: brand.description, images: [{ url: "/brand/og-image.png", width: 1200, height: 630, alt: brand.title }], type: "website", siteName: brand.name, locale: "uz_UZ" },
   twitter: { card: "summary_large_image", title: brand.title, description: brand.description, images: ["/brand/og-image.png"] },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#070B14" };
-const initialPreferences = "try{document.documentElement.dataset.theme=localStorage.getItem('asciora-theme')||localStorage.getItem('kreyx-theme')||'dark';document.documentElement.lang=localStorage.getItem('asciora-lang')||localStorage.getItem('kreyx-lang')||'en'}catch{}";
+const initialPreferences = "try{document.documentElement.dataset.theme=localStorage.getItem('asciora-theme')||localStorage.getItem('kreyx-theme')||'dark'}catch{}";
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const auth = await session();
   const username = auth?.profile?.status === "active" ? auth.profile.username : undefined;
-  return <html lang="en" suppressHydrationWarning><body><script dangerouslySetInnerHTML={{ __html: initialPreferences }} /><Preferences><GlobalHeader username={username} /><div className="site-content">{children}</div></Preferences></body></html>;
+  return <html lang="uz-Latn-UZ" suppressHydrationWarning><body><script dangerouslySetInnerHTML={{ __html: initialPreferences }} /><Preferences><FormValidation /><GlobalHeader username={username} /><div className="site-content">{children}</div></Preferences></body></html>;
 }

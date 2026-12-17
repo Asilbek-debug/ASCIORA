@@ -1,4 +1,4 @@
-# ASCIORA — Bring Characters to Life.
+# ASCIORA — Belgilarga hayot bag‘ishlang.
 
 Rasmlarni brauzerning o‘zida jonlantirilgan ASCII asarlariga aylantiruvchi Next.js studiyasi. Bosh sahifada jonli namuna va 10 ta shablonni ko‘rish mumkin. Import, parametrlarni tahrirlash, loyihalarni saqlash va eksport qilish uchun tasdiqlangan akkaunt kerak. Yaratuvchi kanali [KREYX_7 · @KREYX_7YT](https://www.youtube.com/@KREYX_7YT).
 
@@ -16,7 +16,7 @@ Brauzerda [localhost:3000](http://localhost:3000) ni oching. PowerShell’dan ta
 
 ## Supabase
 
-1. Supabase loyihasini yarating. Supabase CLI’da `supabase link --project-ref <project-ref>` va `supabase db push` ishlating. SQL Editor orqali sozlaganda avval `20261217000100_kreyx.sql`, keyin `20261217000200_asciora_workspace.sql` migratsiyasini bajaring. Birinchi migratsiya avval qo‘llangan bo‘lsa, faqat ikkinchisini qo‘llang. Migratsiyalar loyihalar, versiyalar, favorite shablonlar, reyting va admin metrikalari, RLS hamda private `project-images` bucketini sozlaydi.
+1. Supabase loyihasini yarating. Supabase CLI’da `supabase link --project-ref <project-ref>` va `supabase db push` ishlating. SQL Editor orqali sozlaganda `supabase/migrations/` papkasidagi qo‘llanmagan migratsiyalarni raqam tartibida bajaring. `20261217000300_uzbek_preset_labels.sql` tizim shablonlarining nomlarini o‘zbekchalashtiradi.
 2. `.env.local` fayliga `NEXT_PUBLIC_SUPABASE_URL` va `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` ni qo‘ying. Serverda loyiha va akkauntni butunlay o‘chirish uchun `SUPABASE_SECRET_KEY` ni ham kiriting. Bu qiymatni Git, brauzer yoki chatga yubormang. Lokal Supabase’dagi `anon` va `service_role` kalitlari mos ravishda publishable va secret o‘rnida ishlaydi.
 3. Auth’da **Confirm email** ni yoqing. **URL Configuration** da ilovaning Site URL manzilini va ishlatiladigan har bir origin uchun `/auth/callback` redirect manzilini kiriting. Lokal manzillar `http://localhost:3000/auth/callback` va `http://127.0.0.1:3000/auth/callback`. Hosted loyiha email shablonlariga `supabase/templates/confirmation.html` va `supabase/templates/recovery.html` tarkibini qo‘ying. Ommaviy ro‘yxatdan o‘tish uchun custom SMTP va Auth rate limitlarini sozlang. [Supabase email shablonlari](https://supabase.com/docs/guides/auth/auth-email-templates) · [Supabase SMTP sozlash](https://supabase.com/docs/guides/auth/auth-smtp)
 4. Google kirishi kerak bo‘lsa, Supabase Auth’da Google provider’ni sozlang. Google Console’da Supabase ko‘rsatgan callback manzilini kiriting va `NEXT_PUBLIC_GOOGLE_AUTH=true` belgilang. [Supabase Google OAuth](https://supabase.com/docs/guides/auth/social-login/auth-google)
@@ -47,7 +47,7 @@ src/
     studio/                     Auth bilan foydalaniladigan muharrir
     templates/                  10 ta preset va animatsion ko‘rinish
     projects/, favorites/       Loyiha kutubxonasi
-    profile/, settings/         Profil, ko‘rinish, til va baholash
+    profile/, settings/         Shaxsiy profil, ko‘rinish va baholash
     admin/                      Statistika, foydalanuvchilar va status boshqaruvi
     auth/, account-status/      Auth, email callback va akkaunt holati
     api/workspace/              Serverdagi loyihalar, reyting, faollik va admin amallari
@@ -109,7 +109,7 @@ npm.cmd run test:e2e
 
 Playwright tayyor build’ni 3100-portda ishga tushiradi. Supabase’ga ulangan, emaili tasdiqlangan va admin bo‘lmagan sinov akkaunti bilan to‘liq ish oqimini bajarish uchun PowerShell sessiyasida `ASCIORA_TEST_MEMBER_EMAIL` va `ASCIORA_TEST_MEMBER_PASSWORD` ni mahalliy o‘rnating. Test yangi loyiha yaratadi, test akkauntining bahosini yangilaydi va test loyihasini o‘chiradi. Preview manzilida sinash uchun `ASCIORA_TEST_URL` ni belgilang. SQL testlari migratsiyani PGlite PostgreSQL’da bajaradi va Auth/Storage sxemalari uchun minimal test jadvallaridan foydalanadi.
 
-Tekshiruvlar Intel Core i3-1305U va 7,7 GB RAM’li Windows qurilmada bajarildi. TypeScript, ESLint, production build, 11 ta Vitest va 3 ta Chromium E2E sinovi o‘tdi. PostgreSQL sinovlari RLS, loyiha versiyalari, shablon saralash, reyting, rate limit va admin ruxsatlarini qamrab oldi. Chromium’da umumiy header, til va mavzu, mobil ko‘rinish, 10 ta shablon, URL import va eksport sinovdan o‘tdi. PNG va animatsion WebM uchun 1080p, 3840 × 2160 hamda 2160 × 3840 o‘lchamlari, MP4 uchun 720p tekshirildi. Yuz nuqtalari, soch va kiyim segmentatsiyasi alohida portret bilan tekshirildi. Auth, Storage va autosave bo‘yicha jonli E2E sinovi tasdiqlangan Supabase test akkauntini talab qiladi.
+Intel Core i3-1305U qurilmasidagi brauzer, PostgreSQL va eksport sinovlari, o‘lchovlar hamda Supabase bilan jonli tekshiruv talab qiladigan amallar [yakuniy auditda](AUDIT.md) keltirilgan.
 
 ## GitHub va Vercel
 

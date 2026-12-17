@@ -130,6 +130,6 @@ export function Preview({ source, config, clock, before, onEnd, onTime, onMask, 
       onPointerMove={onMask ? event => place(event, false) : undefined}
       onLostPointerCapture={() => { pointer.current = null; }}
       className={onMask ? "mask-canvas" : undefined} style={{ visibility: ready ? "visible" : "hidden" }}
-      aria-label={before ? "Original image comparison" : "Animated ASCII artwork"} />
+      aria-label={before ? "Taqqoslash uchun asl rasm" : "Harf va raqamlardan yaratilgan jonli tasvir"} />
   </div>;
 }

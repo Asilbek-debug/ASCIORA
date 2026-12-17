@@ -48,17 +48,17 @@ export const defaults: Config = {
   mode: "quality", aspectWidth: 16, aspectHeight: 9, masks: [],
 };
 
-export const presets: { id: PresetId; name: string; tagline: [string, string]; color: string; values: Partial<Config> }[] = [
-  { id: "anime", name: "Anime Rain", tagline: ["Color & rainfall", "Rang va yomg‘ir"], color: "#648bfa", values: { rain: 72, wind: 47, hair: 58, foliage: 38, fog: 15, camera: 11, particles: 0, morph: 0, saturation: 149 } },
-  { id: "matrix", name: "Matrix Rain", tagline: ["Digital downpour", "Raqamli yomg‘ir"], color: "#55de91", values: { palette: "tint", ink: "#3afa8c", digital: 80, charset: "0123456789", morph: 43, particles: 0, light: 0, fog: 0 } },
-  { id: "portrait", name: "Cinematic Portrait", tagline: ["Subtle portrait motion", "Mayin portret harakati"], color: "#e998a6", values: { blink: 88, breath: 27, hair: 15, camera: 26, particles: 0, morph: 0, saturation: 100 } },
-  { id: "neon", name: "Cyberpunk Neon", tagline: ["Electric color", "Elektr ranglar"], color: "#df72f1", values: { palette: "neon", light: 63, glitch: 14, saturation: 200, rain: 20 } },
-  { id: "terminal", name: "Classic Terminal", tagline: ["Monochrome type", "Oq-qora belgilar"], color: "#c4d0e4", values: { palette: "mono", ink: "#e4e9ee", scan: 27, saturation: 0, background: "#090909", particles: 0, light: 0, morph: 0 } },
-  { id: "glitch", name: "Dark Glitch", tagline: ["Distorted signals", "Buzilgan signal"], color: "#f285a2", values: { palette: "tint", ink: "#e57ba0", glitch: 83, contrast: 153, morph: 67, particles: 0, fog: 0 } },
-  { id: "snow", name: "Snowfall", tagline: ["Cold light & snow", "Sovuq nur va qor"], color: "#a5d8fc", values: { palette: "tint", ink: "#9bcfff", fog: 20, snow: 80, light: 16, wind: 21, particles: 0 } },
-  { id: "cosmic", name: "Cosmic Motion", tagline: ["Starfield & parallax", "Yulduzlar va parallaks"], color: "#a88bff", values: { palette: "neon", ink: "#9c76e8", brightness: 114, contrast: 121, zoom: 110 } },
-  { id: "hologram", name: "Hologram", tagline: ["Luminous scanlines", "Yorqin skanerlash"], color: "#61dae6", values: { palette: "tint", ink: "#52eaf7", scan: 88, light: 55, glitch: 18, particles: 0 } },
-  { id: "wallpaper", name: "Living Wallpaper", tagline: ["Breathe, drift, repeat", "Nafas va mayin siljish"], color: "#ecba83", values: { blink: 53, breath: 54, wind: 28, hair: 32, foliage: 39, leaves: 20, flowers: 25, parallax: 27, particles: 9, morph: 0, camera: 14 } },
+export const presets: { id: PresetId; name: string; tagline: string; color: string; values: Partial<Config> }[] = [
+  { id: "anime", name: "Anime yomg‘iri", tagline: "Anime ohangida mayin yomg‘ir va shamol", color: "#648bfa", values: { rain: 72, wind: 47, hair: 58, foliage: 38, fog: 15, camera: 11, particles: 0, morph: 0, saturation: 149 } },
+  { id: "matrix", name: "Raqamli yomg‘ir", tagline: "Yashil raqamlar yomg‘irdek yog‘adi", color: "#55de91", values: { palette: "tint", ink: "#3afa8c", digital: 80, charset: "0123456789", morph: 43, particles: 0, light: 0, fog: 0 } },
+  { id: "portrait", name: "Kinematik portret", tagline: "Portretga mayin harakat va chuqurlik bering", color: "#e998a6", values: { blink: 88, breath: 27, hair: 15, camera: 26, particles: 0, morph: 0, saturation: 100 } },
+  { id: "neon", name: "Neon olami", tagline: "Neon ranglar va yaltirash", color: "#df72f1", values: { palette: "neon", light: 63, glitch: 14, saturation: 200, rain: 20 } },
+  { id: "terminal", name: "Klassik terminal", tagline: "Eski terminal uslubidagi oq-qora belgilar", color: "#c4d0e4", values: { palette: "mono", ink: "#e4e9ee", scan: 27, saturation: 0, background: "#090909", particles: 0, light: 0, morph: 0 } },
+  { id: "glitch", name: "Raqamli buzilish", tagline: "Tasvir bo‘laklari siljiydi va titraydi", color: "#f285a2", values: { palette: "tint", ink: "#e57ba0", glitch: 83, contrast: 153, morph: 67, particles: 0, fog: 0 } },
+  { id: "snow", name: "Qor yog‘ishi", tagline: "Sovuq tuslar va mayin qor", color: "#a5d8fc", values: { palette: "tint", ink: "#9bcfff", fog: 20, snow: 80, light: 16, wind: 21, particles: 0 } },
+  { id: "cosmic", name: "Kosmik harakat", tagline: "Yulduzlar orasida chuqurlik hissi", color: "#a88bff", values: { palette: "neon", ink: "#9c76e8", brightness: 114, contrast: 121, zoom: 110 } },
+  { id: "hologram", name: "Gologramma", tagline: "Yorqin chiziqlar va ko‘kimtir shu’la", color: "#61dae6", values: { palette: "tint", ink: "#52eaf7", scan: 88, light: 55, glitch: 18, particles: 0 } },
+  { id: "wallpaper", name: "Jonli fon", tagline: "Mayin tebranishlar bilan sokin fon", color: "#ecba83", values: { blink: 53, breath: 54, wind: 28, hair: 32, foliage: 39, leaves: 20, flowers: 25, parallax: 27, particles: 9, morph: 0, camera: 14 } },
 ];
 export function presetConfig(id: PresetId): Config {
   return { ...defaults, ...presets.find(p => p.id === id)?.values, preset: id };
@@ -71,3 +71,24 @@ export function readConfig(input: unknown): Config {
 export const exampleSource = "/media/astronaut.webp";
 export const IMAGE_MAX = 16 * 1024 * 1024;
 export const presetsById = Object.fromEntries(presets.map(p => [p.id, p])) as Record<PresetId, typeof presets[number]>;
+
+const legacyPresetIds = new Map<string, PresetId>([
+  ["Anime Rain", "anime"],
+  ["Matrix Rain", "matrix"],
+  ["Cinematic Portrait", "portrait"],
+  ["Cyberpunk Neon", "neon"],
+  ["Classic Terminal", "terminal"],
+  ["Dark Glitch", "glitch"],
+  ["Snowfall", "snow"],
+  ["Cosmic Motion", "cosmic"],
+  ["Hologram", "hologram"],
+  ["Living Wallpaper", "wallpaper"],
+  ["Matrix", "matrix"],
+  ["Soft Living Wallpaper", "wallpaper"],
+]);
+
+export function presetDisplayName(storedName: string) {
+  const storedId = legacyPresetIds.get(storedName);
+  if (storedId) return presetsById[storedId].name;
+  return presets.find(preset => preset.name === storedName)?.name ?? "Noma’lum shablon";
+}

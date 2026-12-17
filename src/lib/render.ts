@@ -31,6 +31,7 @@ export function guessedMasks(): Mask[] {
 export class Renderer {
   private glyphs = new Glyphs();
   private original = document.createElement("canvas");
+  private originalReady = false;
   private ctx: CanvasRenderingContext2D;
   private source: PixelSource;
   private lum: Float32Array;
@@ -67,9 +68,10 @@ export class Renderer {
     ctx.fillRect(0, 0, w, h);
     const box = sourceBox(w, h, source.ratio, cfg.zoom);
     if (before) {
-      if (this.original.width !== source.width || this.original.height !== source.height) {
+      if (!this.originalReady) {
         this.original.width = source.width; this.original.height = source.height;
         this.original.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(source.pixels), source.width, source.height), 0, 0);
+        this.originalReady = true;
       }
       ctx.drawImage(this.original, box.x, box.y, box.w, box.h);
       return;
