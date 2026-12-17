@@ -1,13 +1,12 @@
 "use client";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { Logo } from "./shell";
 import { usePreferences } from "./preferences";
 
 export function Info({ kind }: { kind: "privacy" | "terms" | "usage" }) {
-  const { t, language, setLanguage } = usePreferences();
+  const { t } = usePreferences();
   const title = kind === "privacy" ? t("Privacy policy", "Maxfiylik siyosati") : kind === "terms" ? t("Terms of use", "Foydalanish shartlari") : t("Help & shortcuts", "Yordam va tugmalar");
-  return <main className="auth-page"><div className="auth-header"><Logo /><button type="button" className="button compact" onClick={() => setLanguage(language === "en" ? "uz" : "en")}>{language.toUpperCase()}</button></div><article className="panel inset stack info">
+  return <main className="auth-page"><article className="panel inset stack info">
     <h1>{title}</h1>
     {kind === "privacy" && <>
       <h2>{t("Image processing", "Rasmga ishlov berish")}</h2>

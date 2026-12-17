@@ -2,15 +2,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { CodeXml, ChevronRight, CircleHelp, Clapperboard, FolderOpen, Globe2, Heart, LayoutGrid, LogIn, LogOut, Menu, Moon, Settings2, ShieldCheck, Sun, UserRound, X } from "lucide-react";
+import { ChevronRight, CircleHelp, Clapperboard, FolderOpen, Heart, LayoutDashboard, LayoutGrid, LogIn, LogOut, Menu, Plus, Settings2, ShieldCheck, UserRound, X } from "lucide-react";
 import { usePreferences } from "./preferences";
 import { browser } from "@/lib/supabase/client";
 import { api } from "@/lib/projects";
 
 export type Member = { name: string; admin: boolean };
-export function Logo() {
-  return <Link href="/" className="brand"><span className="brand-mark"><CodeXml size={20} strokeWidth={2.4} /></span><span>KREYX<span className="brand-studio"> Studio</span></span></Link>;
-}
 export function MemberActivity({ enabled }: { enabled: boolean }) {
   useEffect(() => {
     if (!enabled) return;
@@ -22,12 +19,14 @@ export function MemberActivity({ enabled }: { enabled: boolean }) {
   return null;
 }
 export function Shell({ member, title, actions, children }: { member?: Member; title: string; actions?: ReactNode; children: ReactNode }) {
-  const { t, theme, setTheme, language, setLanguage } = usePreferences();
+  const { t } = usePreferences();
   const path = usePathname();
   const router = useRouter();
   const [menu, setMenu] = useState(false);
   const [message, setMessage] = useState("");
   const workspace = [
+    ["/dashboard", t("Dashboard", "Boshqaruv"), LayoutDashboard],
+    ["/studio?new=1", t("New Project", "Yangi loyiha"), Plus],
     ["/studio", t("Studio", "Studiya"), Clapperboard],
     ["/projects", t("My Projects", "Loyihalarim"), FolderOpen],
     ["/templates", t("Templates", "Shablonlar"), LayoutGrid],
@@ -39,8 +38,8 @@ export function Shell({ member, title, actions, children }: { member?: Member; t
     ...(member?.admin ? [["/admin", "Admin", ShieldCheck] as const] : []),
   ] as const;
   const item = ([href, label, Icon]: (typeof workspace)[number] | (typeof account)[number]) => {
-    const selected = path === href || (path === "/" && href === "/studio");
-    return <Link key={href} href={href === "/studio" && !member ? "/" : href} onClick={() => setMenu(false)} aria-current={selected ? "page" : undefined} className={"nav-item " + (selected ? "selected" : "")}><Icon size={18} /><span>{label}</span>{selected && <span className="navigation-dot" />}</Link>;
+    const selected = path === href;
+    return <Link key={href} href={href} onClick={() => setMenu(false)} aria-current={selected ? "page" : undefined} className={"nav-item " + (selected ? "selected" : "")}><Icon size={18} /><span>{label}</span>{selected && <span className="navigation-dot" />}</Link>;
   };
   async function signOut() {
     const { error } = await browser().auth.signOut({ scope: "local" });
@@ -51,7 +50,7 @@ export function Shell({ member, title, actions, children }: { member?: Member; t
     <MemberActivity enabled={!!member} />
     {menu && <button className="mobile-scrim" type="button" onClick={() => setMenu(false)} aria-label={t("Close navigation", "Navigatsiyani yopish")} />}
     <aside className={"sidebar " + (menu ? "open" : "")}>
-      <div className="brand-row"><Logo /><button type="button" className="icon-button close-sidebar" onClick={() => setMenu(false)} aria-label={t("Close navigation", "Navigatsiyani yopish")}><X size={18} /></button></div>
+      <div className="sidebar-mobile-heading"><strong>{t("Workspace", "Ish maydoni")}</strong><button type="button" className="icon-button close-sidebar" onClick={() => setMenu(false)} aria-label={t("Close navigation", "Navigatsiyani yopish")}><X size={18} /></button></div>
       <nav aria-label={t("Main navigation", "Asosiy navigatsiya")}>
         <p className="nav-title">{t("Workspace", "Ish maydoni")}</p>
         {workspace.map(item)}
@@ -68,8 +67,7 @@ export function Shell({ member, title, actions, children }: { member?: Member; t
     <div className="shell-body">
       <header className="topbar">
         <div className="crumb"><button type="button" className="icon-button mobile-menu" onClick={() => setMenu(true)} aria-expanded={menu} aria-label={t("Open navigation", "Navigatsiyani ochish")}><Menu size={20} /></button><span className="crumb-root">{t("Workspace", "Ish maydoni")}</span><ChevronRight size={14} className="crumb-root" /><strong>{title}</strong></div>
-        <div className="top-actions">{actions}<span className="top-divider" /><button type="button" className="icon-button language-button" title={t("Switch language", "Tilni almashtirish")} onClick={() => setLanguage(language === "en" ? "uz" : "en")}><Globe2 size={16} /><b>{language.toUpperCase()}</b></button>
-          <button type="button" className="icon-button" title={t("Switch theme", "Mavzuni almashtirish")} aria-label={t("Switch theme", "Mavzuni almashtirish")} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}</button></div>
+        {actions && <div className="top-actions">{actions}</div>}
       </header>
       {children}
     </div>

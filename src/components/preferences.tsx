@@ -8,15 +8,15 @@ const Prefs = createContext({
   setLanguage: (_value: Language) => { void _value; }, setTheme: (_value: Theme) => { void _value; },
 });
 function subscribe(callback: () => void) {
-  window.addEventListener("kreyx-preferences", callback);
+  window.addEventListener("asciora-preferences", callback);
   window.addEventListener("storage", callback);
-  return () => { window.removeEventListener("kreyx-preferences", callback); window.removeEventListener("storage", callback); };
+  return () => { window.removeEventListener("asciora-preferences", callback); window.removeEventListener("storage", callback); };
 }
 function change(key: "lang" | "theme", value: string) {
-  try { localStorage.setItem("kreyx-" + key, value); } catch { /* Session-only preference. */ }
+  try { localStorage.setItem("asciora-" + key, value); } catch { /* Session-only preference. */ }
   if (key === "theme") document.documentElement.dataset.theme = value;
   else document.documentElement.lang = value;
-  window.dispatchEvent(new Event("kreyx-preferences"));
+  window.dispatchEvent(new Event("asciora-preferences"));
 }
 export function Preferences({ children }: { children: ReactNode }) {
   const language = useSyncExternalStore<Language>(subscribe, () => document.documentElement.lang === "uz" ? "uz" : "en", () => "en");

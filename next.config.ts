@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { privatePaths } from "./src/lib/brand";
 
 const config: NextConfig = {
   poweredByHeader: false,
@@ -15,7 +16,10 @@ const config: NextConfig = {
         { key: "X-Frame-Options", value: "DENY" },
         { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" },
       ],
-    }];
+    }, ...privatePaths.map(path => ({
+      source: path + "/:path*",
+      headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+    }))];
   },
 };
 
