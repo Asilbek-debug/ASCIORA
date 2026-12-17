@@ -82,7 +82,7 @@
 .landing-intro { position: relative; }
 .landing-eyebrow { display: flex; align-items: center; gap: 7px; font: 700 11px var(--mono); letter-spacing: .12em; color: var(--accent); margin: 0 0 24px; }
 .landing-eyebrow > span { display: block; width: 23px; height: 1px; background: var(--accent); }
-.landing h1 { max-width: 13ch; font-size: clamp(46px,6vw,88px); line-height: .99; letter-spacing: -.079em; font-weight: 700; }
+.landing h1 { max-width: 15ch; font-size: clamp(46px,5.35vw,82px); line-height: .99; letter-spacing: -.079em; font-weight: 700; }
 .landing h1 span { display: block; color: var(--accent); line-height: .99; background: linear-gradient(110deg,var(--accent),var(--cyan)); background-clip: text; -webkit-text-fill-color: transparent; }
 .landing-lede { color: var(--muted); font-size: clamp(13px,1.2vw,17px); line-height: 1.66; max-width: 41ch; margin-top: 23px; }
 .landing-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 28px; }
