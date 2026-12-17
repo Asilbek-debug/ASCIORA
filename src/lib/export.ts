@@ -11,7 +11,7 @@ export async function encode({
   source, config, format, width, height, time, signal, progress,
 }: {
   source: PixelSource; config: Config; format: Format; width: number; height: number;
-  time: number; signal: AbortSignal; progress: (value: number) => void;
+  time: number; signal: AbortSignal; progress: (value: number, frames: number, total: number) => void;
 }) {
   signal.throwIfAborted();
   const canvas = document.createElement("canvas");
@@ -24,7 +24,7 @@ export async function encode({
       const blob = await new Promise<Blob>((resolve, reject) =>
         canvas.toBlob(value => value?.type === mime ? resolve(value) : reject(new Error("The browser could not produce this image.")), mime, .94));
       signal.throwIfAborted();
-      progress(1);
+      progress(1, 1, 1);
       return blob;
     }
     const { Output, Mp4OutputFormat, WebMOutputFormat, BufferTarget, CanvasSource, canEncodeVideo } = await import("mediabunny");
@@ -49,7 +49,7 @@ export async function encode({
         const position = frame / config.fps;
         if (frame) renderer.render(width, height, config, position);
         await frames.add(position, 1 / config.fps);
-        progress((frame + 1) / count * .98);
+        progress((frame + 1) / count * .98, frame + 1, count);
         if (frame % 4 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
       }
       signal.throwIfAborted();
@@ -57,7 +57,7 @@ export async function encode({
       await output.finalize();
       signal.throwIfAborted();
       if (!target.buffer?.byteLength) throw new Error("The video encoder returned an empty file.");
-      progress(1);
+      progress(1, count, count);
       return new Blob([target.buffer], { type: format === "mp4" ? "video/mp4" : "video/webm" });
     } catch (error) { await output.cancel().catch(() => {}); throw error; }
     finally { signal.removeEventListener("abort", cancel); }
