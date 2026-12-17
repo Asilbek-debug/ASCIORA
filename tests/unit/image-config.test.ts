@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { configSchema, presetConfig, presets, readConfig } from "../../src/lib/config";
 import { aspectValue, exportDimensions } from "../../src/lib/dimensions";
 import { inspectImage, validateImage } from "../../src/lib/image";
+import { maskCoverage, paintMask, rasterMask } from "../../src/lib/masks";
 
 function pngHeader(w: number, h: number) {
   const bytes = new Uint8Array(24);
@@ -38,5 +39,17 @@ describe("editor configuration and export", () => {
     expect(exportDimensions(2160, aspectValue("9:16"))).toEqual({ width: 2160, height: 3840 });
     expect(exportDimensions(2160, aspectValue("1:1"))).toEqual({ width: 2160, height: 2160 });
     expect(exportDimensions(1080, aspectValue("original", 2.8))).toEqual({ width: 1920, height: 686 });
+    expect(exportDimensions(2160, aspectValue("custom", 1, { aspectWidth: 21, aspectHeight: 9 }))).toEqual({ width: 3840, height: 1646 });
+  });
+  it("persists brush strokes and erases local mask coverage", () => {
+    const from = { x: .26, y: .38 };
+    const to = { x: .72, y: .38 };
+    const painted = paintMask(undefined, "body", from, to, .078, false, 1.5);
+    expect(maskCoverage(rasterMask(painted), .5, .38)).toBeGreaterThan(.9);
+    expect(maskCoverage(rasterMask(painted), .5, .72)).toBe(0);
+    const erased = paintMask(painted, "body", { x: .5, y: .38 }, { x: .5, y: .38 }, .11, true, 1.5);
+    expect(maskCoverage(rasterMask(erased), .5, .38)).toBe(0);
+    expect(maskCoverage(rasterMask(erased), .26, .38)).toBeGreaterThan(.9);
+    expect(configSchema.safeParse({ ...presetConfig("portrait"), masks: [erased], size: 2 }).success).toBe(true);
   });
 });

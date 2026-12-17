@@ -5,8 +5,9 @@ export type Resolution = (typeof resolutions)[number];
 export const formats = ["png", "jpg", "webm", "mp4"] as const;
 export type Format = (typeof formats)[number];
 
-export function aspectValue(aspect: Config["aspect"], original = 16 / 9) {
+export function aspectValue(aspect: Config["aspect"], original = 16 / 9, custom?: { aspectWidth: number; aspectHeight: number }) {
   if (aspect === "original") return original > 0 && Number.isFinite(original) ? original : 16 / 9;
+  if (aspect === "custom") return custom ? custom.aspectWidth / custom.aspectHeight : 16 / 9;
   const [w, h] = aspect.split(":").map(Number);
   return w / h;
 }
