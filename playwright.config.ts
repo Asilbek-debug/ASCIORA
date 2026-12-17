@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const target = process.env.ASCIORA_TEST_URL ?? process.env.KREYX_TEST_URL;
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: false,
@@ -8,11 +9,11 @@ export default defineConfig({
   use: {
     ...devices["Desktop Chrome"],
     channel: "chromium",
-    baseURL: process.env.KREYX_TEST_URL ?? "http://127.0.0.1:3100",
+    baseURL: target ?? "http://127.0.0.1:3100",
     launchOptions: { args: ["--enable-unsafe-swiftshader"] },
     trace: "retain-on-failure",
   },
-  webServer: process.env.KREYX_TEST_URL ? undefined : {
+  webServer: target ? undefined : {
     command: "npm run start -- --hostname 127.0.0.1 --port 3100",
     url: "http://127.0.0.1:3100",
     reuseExistingServer: !process.env.CI,

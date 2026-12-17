@@ -4,23 +4,47 @@ import { build } from "esbuild";
 type Engine = typeof import("./browser-engine").testEngine;
 declare global { interface Window { EngineFixture: { testEngine: Engine }; } }
 
-test("public studio renders ASCII, plays, compares, and requires sign-in to edit", async ({ page }) => {
+test("ASCIORA landing renders ASCII and preserves its fixed creator header and preferences", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "ASCII Motion Studio" })).toBeVisible();
-  const preview = page.locator(".stage canvas");
+  await expect(page.getByRole("heading", { name: "Turn Images into Living ASCII Art." })).toBeVisible();
+  const preview = page.locator(".hero-image canvas");
   await expect(preview).toBeVisible();
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
   const ascii = await preview.evaluate((c: HTMLCanvasElement) => c.toDataURL());
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await page.getByRole("button", { name: "Apply Matrix Rain", exact: true }).click();
   await expect.poll(() => preview.evaluate((c: HTMLCanvasElement) => c.toDataURL())).not.toBe(ascii);
   await page.getByRole("button", { name: "Switch theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme","light");
-  await page.getByRole("link", { name: "New project" }).click();
-  await expect(page).toHaveURL(/\/auth$/);
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  const header = page.locator(".global-header");
+  const creator = header.getByRole("link", { name: /KREYX_7 on YouTube/ });
+  await expect(creator).toHaveAttribute("href", "https://www.youtube.com/@KREYX_7YT");
+  await expect(creator).toHaveAttribute("target", "_blank");
+  await expect(creator).toContainText("@KREYX_7YT");
+  await expect(header.getByRole("link", { name: "ASCIORA", exact: true })).toBeVisible();
+  await expect(page.locator('link[rel="icon"][href="/brand/favicon.svg"]')).toHaveCount(1);
+  expect((await page.request.get("/brand/favicon.svg")).ok()).toBe(true);
+  expect((await page.request.get("/favicon.ico")).ok()).toBe(true);
+  await page.locator("#features").scrollIntoViewIfNeeded();
+  expect(Math.round((await header.boundingBox())!.y)).toBe(0);
+  await page.getByRole("link", { name: "Get Started" }).click();
+  await expect(page).toHaveURL(/\/auth\?mode=signup$/);
+  await expect(page.getByRole("heading", { name: "Create an account" })).toBeVisible();
+  await expect(page.getByLabel("Confirm password")).toBeVisible();
+  await expect(creator).toBeVisible();
+  await page.getByRole("button", { name: "Switch language" }).click();
+  await expect(page.getByRole("heading", { name: "Akkaunt yaratish" })).toBeVisible();
+  await page.goto("/privacy");
+  await expect(page.locator("html")).toHaveAttribute("lang", "uz");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(creator).toBeVisible();
+  await page.goto("/this-page-does-not-exist");
+  await expect(page.getByRole("heading", { name: "Sahifa mavjud emas" })).toBeVisible();
+  await expect(creator).toBeVisible();
   await page.goto("/studio");
   await expect(page).toHaveURL(/\/auth$/);
+  const dashboard = await page.request.get("/dashboard", { maxRedirects: 0 });
+  expect(dashboard.headers()["x-robots-tag"]).toContain("noindex");
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/auth$/);
 });
@@ -28,11 +52,13 @@ test("public studio renders ASCII, plays, compares, and requires sign-in to edit
 test("ten preset previews work and the mobile layout fits", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.locator(".stage canvas")).toBeVisible();
+  await expect(page.locator(".hero-image canvas")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.getByRole("button", { name: "Open navigation" }).click();
-  await page.getByRole("link", { name: "Templates", exact: true }).click();
+  await page.getByRole("link", { name: "Explore Templates", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Templates", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(page.getByRole("link", { name: "Dashboard", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close navigation", exact: true }).last().click();
   const cards = page.locator(".preset-caption");
   await expect(cards).toHaveCount(10);
   const images = new Set<string>();
@@ -89,6 +115,7 @@ test("exports 1080p and true UHD PNG, encodes WebM animation, and handles URL fa
     for (const { format, width, height } of [
       { format: "webm", width: 1920, height: 1080 },
       { format: "webm", width: 3840, height: 2160 },
+      { format: "webm", width: 2160, height: 3840 },
       { format: "mp4", width: 1280, height: 720 },
     ] as const) {
       try {
@@ -97,7 +124,7 @@ test("exports 1080p and true UHD PNG, encodes WebM animation, and handles URL fa
         const video = await file.getPrimaryVideoTrack();
         if (!video) throw new Error("Missing video track");
         const sink = new engine.CanvasSink(video, { width: 64 });
-        const bytes = (frame: Awaited<ReturnType<typeof sink.getCanvas>>) => frame?.canvas.getContext("2d")?.getImageData(0, 0, 64, 36).data.join(",");
+        const bytes = (frame: Awaited<ReturnType<typeof sink.getCanvas>>) => frame?.canvas.getContext("2d")?.getImageData(0, 0, frame.canvas.width, frame.canvas.height).data.join(",");
         const first = bytes(await sink.getCanvas(0));
         const later = bytes(await sink.getCanvas(.54));
         videos.push({ format, type: blob.type, width: await video.getDisplayWidth(), height: await video.getDisplayHeight(), duration: await file.computeDuration(), animated: !!first && !!later && first !== later });
@@ -121,24 +148,41 @@ test("exports 1080p and true UHD PNG, encodes WebM animation, and handles URL fa
   expect(result.videos[0].duration).toBeCloseTo(1, 2);
   if (result.videos[1].error) expect(result.videos[1].error).toContain("Suggested fallback");
   else expect(result.videos[1]).toMatchObject({ type: "video/webm", width: 3840, height: 2160, animated: true });
-  if (result.videos[2].error) expect(result.videos[2].error).toMatch(/encoder|codec/i);
-  else expect(result.videos[2]).toMatchObject({ type: "video/mp4", width: 1280, height: 720, animated: true });
+  if (result.videos[2].error) expect(result.videos[2].error).toContain("Suggested fallback");
+  else expect(result.videos[2]).toMatchObject({ type: "video/webm", width: 2160, height: 3840, animated: true });
+  if (result.videos[3].error) expect(result.videos[3].error).toMatch(/encoder|codec/i);
+  else expect(result.videos[3]).toMatchObject({ type: "video/mp4", width: 1280, height: 720, animated: true });
   console.log(`Three PNG exports, including both UHD orientations: ${result.stillMs} ms.`);
   console.log(`Browser video results (${result.videoMs} ms): ${JSON.stringify(result.videos)}`);
 });
 
 test("signed-in users can import, autosave, reopen, rate and are denied admin access", async ({ page }) => {
-  const email = process.env.KREYX_TEST_MEMBER_EMAIL, password = process.env.KREYX_TEST_MEMBER_PASSWORD;
+  const email = process.env.ASCIORA_TEST_MEMBER_EMAIL ?? process.env.KREYX_TEST_MEMBER_EMAIL;
+  const password = process.env.ASCIORA_TEST_MEMBER_PASSWORD ?? process.env.KREYX_TEST_MEMBER_PASSWORD;
   test.skip(!email || !password, "Set credentials for a disposable Supabase test member.");
   await page.goto("/auth");
   await page.getByLabel("Email address").fill(email!);
   await page.getByLabel("Password", { exact: true }).fill(password!);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.getByRole("link", { name: "Create New Project", exact: true }).click();
   await expect(page).toHaveURL(/\/studio/);
   await page.getByLabel("Choose image file").setInputFiles("public/media/astronaut.webp");
   const name = "E2E artwork " + Date.now();
   await page.getByLabel("Project name").fill(name);
   await page.getByRole("slider", { name: "Character size", exact: false }).fill("11");
+  await page.getByRole("tab", { name: "Masks", exact: true }).click();
+  await page.getByRole("combobox", { name: "Region selection" }).selectOption("foliage");
+  const canvas = page.locator(".stage canvas");
+  await expect(canvas).toBeVisible();
+  const bounds = (await canvas.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width * .42, bounds.y + bounds.height * .55);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * .59, bounds.y + bounds.height * .56, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "Eraser", exact: true })).toBeEnabled();
+  await page.getByRole("slider", { name: "Motion strength", exact: false }).fill("70");
+  await page.getByRole("tab", { name: "Characters", exact: true }).click();
   await expect(page.getByRole("status", { name: "" }).filter({ hasText: /^Saved$/ })).toBeVisible({ timeout: 25000 });
   await page.getByRole("link", { name: "My Projects", exact: true }).first().click();
   await page.getByRole("link", { name: "Open " + name }).click();
