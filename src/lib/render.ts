@@ -1,10 +1,15 @@
 import type { Config, Mask } from "./config";
 import type { PixelSource } from "./image";
 import { Glyphs } from "./glyphs";
+import { maskCoverage, rasterMask } from "./masks";
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const fract = (x: number) => x - Math.floor(x);
 const rand = (i: number) => fract(Math.sin(i * 12.9898 + .71) * 43758.5453);
+const blinkAt = (time: number, strength: number) => {
+  const phase = fract(time / 3.9 + .54);
+  return Math.max(0, 1 - Math.min(phase, 1 - phase) / .035) * strength / 100;
+};
 const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
 const luminance = (r: number, g: number, b: number) => r * .2126 + g * .7152 + b * .0722;
 const meshWidth = 85;
@@ -34,6 +39,7 @@ export class Renderer {
   private tone = new Float32Array(256);
   private guesses = guessedMasks();
   private motionMesh = new Float32Array(meshWidth * meshHeight * 2);
+  private paintedMasks = new WeakMap<Mask, Uint8Array>();
 
   constructor(canvas: HTMLCanvasElement, source: PixelSource) {
     const ctx = canvas.getContext("2d", { alpha: false });
@@ -76,17 +82,16 @@ export class Renderer {
     const zoom = 1 + cfg.camera / 1200 * (.5 - .5 * sway);
     const cameraX = motion * cfg.camera / 3800;
     const cameraY = -sway * cfg.camera / 5000;
-    const blinkPhase = Math.min(fract(t / 3.9 + .54), 1 - fract(t / 3.9 + .54));
-    const blink = Math.max(0, 1 - blinkPhase / .035) * cfg.blink / 100;
     const unit = Math.max(2, cfg.size * Math.min(w / 960, h / 530));
     const spacing = unit * (1.03 - cfg.density / 265);
     const rowHeight = unit * (1.5 - cfg.density / 290);
     const cols = Math.ceil(w / spacing), rows = Math.ceil(h / rowHeight);
-    glyphs.prepare(cfg.charset, cfg.font, cols * rows + 1200);
+    glyphs.prepare(cfg.charset, cfg.font, cols * rows + 1400);
     const maxGlyph = glyphs.chars.length - 1, tint = rgb(cfg.ink);
     const maskList = cfg.masks.length ? cfg.masks : this.guesses;
-    const deform = (cfg.wind + cfg.blink + cfg.hair + cfg.breath + cfg.foliage) > 0;
-    if (deform) this.moveMesh(maskList, cfg, t, motion, blink);
+    const deform = cfg.wind + cfg.blink + cfg.hair + cfg.breath + cfg.foliage + cfg.flowers > 0 ||
+      maskList.some(mask => (mask.strength ?? 0) > 0);
+    if (deform) this.moveMesh(maskList, cfg, t, motion);
     const toneKey = `${cfg.brightness}:${cfg.contrast}:${cfg.gamma}`;
     if (toneKey !== this.toneKey) {
       this.toneKey = toneKey;
@@ -150,52 +155,67 @@ export class Renderer {
     }
 
     const field = Math.min(1.5, Math.max(.3, w / 900));
-    for (const [mode, strength] of [["rain", cfg.rain], ["snow", cfg.snow], ["stars", cfg.particles], ["digital", cfg.digital]] as const) {
+    for (const [mode, strength] of [["rain", cfg.rain], ["snow", cfg.snow], ["stars", cfg.particles], ["digital", cfg.digital], ["leaves", cfg.leaves]] as const) {
       const count = Math.ceil(strength * field * (mode === "digital" ? .25 : 1));
       for (let i = 0; i < count; i++) {
         const seed = i * 71 + 13;
         const speed = .6 + rand(seed + 1);
-        const fall = mode === "rain" ? .9 : mode === "stars" ? .023 : mode === "snow" ? .075 : .22;
+        const fall = mode === "rain" ? .9 : mode === "stars" ? .023 : mode === "snow" ? .075 : mode === "leaves" ? .12 : .22;
         const y = fract(rand(seed + 2) + t * fall * speed) * h;
-        const x = fract(rand(seed) + (mode === "snow" ? Math.sin(t + i) * .025 : 0) + (mode === "rain" ? t * cfg.wind / 3900 : 0)) * w;
+        const drift = mode === "leaves" ? Math.sin(t * 1.8 + i) * .06 + t * (.024 + cfg.wind / 4800) : mode === "snow" ? Math.sin(t + i) * .025 : mode === "rain" ? t * cfg.wind / 3900 : 0;
+        const x = fract(rand(seed) + drift) * w;
         const heads = mode === "digital" ? 8 : mode === "rain" ? 3 : 1;
         for (let j = 0; j < heads; j++) {
           const index = Math.floor(rand(seed + j + grain) * (maxGlyph + 1));
           const glimmer = mode === "stars" ? .26 + .28 * Math.sin(i + t * speed) ** 2 : .65;
+          const leaf = mode === "leaves" ? [.86, .66 + rand(seed) * .25, .29] : undefined;
           glyphs.add(x - (mode === "rain" ? j * unit * .23 : 0), y - j * rowHeight * .91, index,
-            mode === "digital" ? .32 : .66, mode === "stars" ? .54 : .86, mode === "digital" ? .54 : 1, glimmer * (1 - j / heads));
+            leaf?.[0] ?? (mode === "digital" ? .32 : .66), leaf?.[1] ?? (mode === "stars" ? .54 : .86), leaf?.[2] ?? (mode === "digital" ? .54 : 1), glimmer * (1 - j / heads));
         }
       }
     }
     glyphs.paint(ctx, w, h, cfg.font, unit);
   }
 
-  private moveMesh(list: Mask[], cfg: Config, t: number, sway: number, blink: number) {
+  private moveMesh(list: Mask[], cfg: Config, t: number, sway: number) {
     const mesh = this.motionMesh;
     mesh.fill(0);
-    const breathing = Math.sin(t * 1.75) * cfg.breath / 3900;
     for (const mask of list) {
-      const left = Math.max(0, Math.floor((mask.x - mask.rx) * (meshWidth - 1)));
-      const right = Math.min(meshWidth - 1, Math.ceil((mask.x + mask.rx) * (meshWidth - 1)));
-      const top = Math.max(0, Math.floor((mask.y - mask.ry) * (meshHeight - 1)));
-      const bottom = Math.min(meshHeight - 1, Math.ceil((mask.y + mask.ry) * (meshHeight - 1)));
+      let raster = this.paintedMasks.get(mask);
+      if (!raster && mask.paint) { raster = rasterMask(mask); this.paintedMasks.set(mask, raster); }
+      const left = raster ? 0 : Math.max(0, Math.floor((mask.x - mask.rx) * (meshWidth - 1)));
+      const right = raster ? meshWidth - 1 : Math.min(meshWidth - 1, Math.ceil((mask.x + mask.rx) * (meshWidth - 1)));
+      const top = raster ? 0 : Math.max(0, Math.floor((mask.y - mask.ry) * (meshHeight - 1)));
+      const bottom = raster ? meshHeight - 1 : Math.min(meshHeight - 1, Math.ceil((mask.y + mask.ry) * (meshHeight - 1)));
+      const localTime = t * (mask.speed ?? 1);
+      const blink = mask.kind === "eyes" ? blinkAt(localTime, cfg.blink) : 0;
+      const direction = (mask.direction ?? 0) * Math.PI / 180;
+      const sin = Math.sin(direction), cos = Math.cos(direction);
+      const strength = (mask.strength ?? 100) / 100;
+      const force = mask.strength === undefined ? 0 : Math.sin(localTime * 2.2) * .025;
       for (let y = top; y <= bottom; y++) {
         const v = y / (meshHeight - 1);
         const dy = (v - mask.y) / mask.ry;
         let uShift = 0, vShift = 0;
         switch (mask.kind) {
           case "eyes": vShift = (v - mask.y) * blink * 3.7; break;
-          case "hair": uShift = Math.sin(t * 2.1 + v * 20) * (cfg.hair + cfg.wind) / 7400; break;
-          case "body": vShift = breathing; uShift = sway * cfg.wind / 9500; break;
-          case "foliage": uShift = Math.cos(t * 2.4 + v * 11) * (cfg.foliage + cfg.wind) / 8100; break;
+          case "hair": uShift = Math.sin(localTime * 2.1 + v * 20) * (cfg.hair + cfg.wind) / 7400; break;
+          case "body": vShift = Math.sin(localTime * 1.75) * cfg.breath / 3900; uShift = sway * cfg.wind / 9500; break;
+          case "foliage":
+            uShift = Math.cos(localTime * 2.4 + v * 11) * (cfg.foliage + cfg.wind + cfg.flowers) / 8100;
+            vShift = Math.sin(localTime * 1.5 + v * 9) * cfg.flowers / 9300;
+            break;
         }
+        const u = ((uShift + force) * cos - vShift * sin) * strength;
+        const vv = ((uShift + force) * sin + vShift * cos) * strength;
         for (let x = left; x <= right; x++) {
-          const dx = (x / (meshWidth - 1) - mask.x) / mask.rx;
-          const radial = 1 - dx * dx - dy * dy;
+          const point = x / (meshWidth - 1);
+          const dx = (point - mask.x) / mask.rx;
+          const radial = raster ? maskCoverage(raster, point, v) : 1 - dx * dx - dy * dy;
           if (radial <= 0) continue;
           const falloff = radial * radial, i = (y * meshWidth + x) * 2;
-          mesh[i] += uShift * falloff;
-          mesh[i + 1] += vShift * falloff;
+          mesh[i] += u * falloff;
+          mesh[i + 1] += vv * falloff;
         }
       }
     }
