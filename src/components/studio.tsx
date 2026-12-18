@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from "react";
 import { ArrowDownToLine, ArrowLeftRight, ArrowRight, Check, ChevronDown, CircleDot, Clapperboard, ClipboardPaste, Cloud, Copy, Crosshair, Expand, FileImage, FolderOpen, History, ImagePlus, LayoutGrid, Link2, LoaderCircle, Pause, Play, Plus, Redo2, Repeat2, RotateCcw, Save, Sparkles, Undo2, Upload, X } from "lucide-react";
 import { exampleSource, presetConfig, presetsById, readConfig, type Config, type PresetId } from "@/lib/config";
 import { aspectValue } from "@/lib/dimensions";
@@ -61,6 +61,7 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
   const [faceStatus, setFaceStatus] = useState("");
   const [history, setHistory] = useState({ past: 0, future: 0 });
   const [nextProject, setNextProject] = useState<string | null>(null);
+  const [openingProject, startOpeningProject] = useTransition();
   const [demo, setDemo] = useState<PixelSource | null>(null);
   const state = useRef(doc);
   const version = useRef(initial);
@@ -68,7 +69,7 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
   const clean = useRef(0);
   const [dirty, setDirty] = useState(0);
   const job = useRef<Promise<void> | null>(null);
-  const leaving = useRef(false);
+  const savedDraftFrom = useRef<string | null>(null);
   const copyDialog = useRef<HTMLDialogElement>(null);
   const stroke = useRef<{ id: number; index: number }>({ id: 0, index: 0 });
   const inputSeq = useRef(0);
@@ -101,13 +102,15 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
     }
     async function start() {
       const requested = inputSeq.current;
-      try {
-        const blob = await fetchImage(exampleSource, true);
+      const sample = fetchImage(exampleSource, true).then(async (blob): Promise<Input> => {
         const pixels = await decodeImage(blob);
-        if (cancel.value) return;
-        setDemo(pixels);
-        if (inputSeq.current !== requested) return;
-        const input = initial?.source_path ? signedSource ? await loadSaved(signedSource, initial.source_path) : null : { blob, pixels, title: "astronaut.webp", path: null, demo: true };
+        if (!cancel.value) setDemo(pixels);
+        return { blob, pixels, title: "astronaut.webp", path: null, demo: true };
+      });
+      const sourcePath = initial?.source_path;
+      if (sourcePath) void sample.catch(() => { /* Saved images have their own source. */ });
+      try {
+        const input = sourcePath ? (signedSource ? await loadSaved(signedSource, sourcePath) : null) : await sample;
         if (cancel.value || inputSeq.current !== requested) return;
         const next = { ...state.current, input };
         state.current = next;
@@ -262,8 +265,9 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
     if (job.current) return job.current;
     const snap = state.current;
     const generation = dirt.current;
+    const sourceUrl = window.location.href;
     const copy = copyName !== undefined;
-    if (leaving.current || !owner || !snap.input) return Promise.resolve();
+    if (openingProject || !owner || !snap.input) return Promise.resolve();
     if (copy) setCopying(true);
     else setSaved("saving");
     const write = async () => {
@@ -299,9 +303,9 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
         if (path) paths.current.set(input.blob, path);
         version.current = row;
         clean.current = generation;
+        if (row.revision === 1) savedDraftFrom.current = sourceUrl;
         setProject(row);
         setSaved(dirt.current === generation ? "saved" : "pending");
-        if (!leaving.current && row.revision === 1) window.history.replaceState(null, "", "/studio?id=" + row.id);
       } catch (error) {
         if (uploads.length) await storage.remove(uploads).catch(() => {});
         if (!copy) setSaved("error");
@@ -316,19 +320,23 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
       }
     });
     return job.current;
-  }, [owner]);
+  }, [openingProject, owner]);
+
   useEffect(() => {
-    if (nextProject || !owner || !source || dirty <= clean.current || saved !== "pending") return;
+    if (openingProject || !project || savedDraftFrom.current !== window.location.href) return;
+    savedDraftFrom.current = null;
+    window.history.replaceState(null, "", "/studio?id=" + project.id);
+  }, [openingProject, project]);
+
+  useEffect(() => {
+    if (nextProject || openingProject || !owner || !source || dirty <= clean.current || saved !== "pending") return;
     const timer = setTimeout(() => { void save(); }, 2000);
     return () => clearTimeout(timer);
-  }, [dirty, nextProject, owner, save, saved, source]);
+  }, [dirty, nextProject, openingProject, owner, save, saved, source]);
 
   function goToNewProject(path: string) {
-    if (leaving.current) return;
-    leaving.current = true;
-    inputSeq.current++;
-    faceSeq.current++;
-    router.push(path);
+    setNextProject(null);
+    startOpeningProject(() => router.push(path));
   }
 
   function requestNewProject(path: string) {
@@ -359,7 +367,7 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
   }
   async function restore(row: ProjectVersion) {
     setShowVersions(false);
-    if (!doc.input || !demo) return;
+    if (!doc.input) return;
     const id = ++inputSeq.current; faceSeq.current++;
     setLoading(true);
     try {
@@ -369,7 +377,8 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
         if (!result.data) throw new Error("This version’s original image is unavailable.");
         next = await loadSaved(result.data.signedUrl, row.source_path);
       } else if (!next.demo) {
-        next = { demo: true, blob: await fetchImage(exampleSource, true), pixels: demo, path: null, title: "astronaut.webp" };
+        const blob = await fetchImage(exampleSource, true);
+        next = { demo: true, blob, pixels: demo ?? await decodeImage(blob), path: null, title: "astronaut.webp" };
       }
       if (id !== inputSeq.current) return;
       setPoster(next.demo); setBefore(false); setSelection(null);
@@ -456,7 +465,7 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
             </div>}
           </section>
         </div>
-        <Inspector config={config} guest={!member} set={set} reset={() => apply(config.preset)} tab={inspectorTab} selectTab={chooseTab} selection={selection} selectMask={setSelection} detect={() => void detectRegions()} faceStatus={faceStatus} />
+        <Inspector key={config.preset} config={config} guest={!member} set={set} reset={() => apply(config.preset)} tab={inspectorTab} selectTab={chooseTab} selection={selection} selectMask={setSelection} detect={() => void detectRegions()} faceStatus={faceStatus} />
       </div>
       {member && <div className="project-toolbar">
         <label className="field inline"><span>Loyiha nomi</span><input aria-label="Loyiha nomi" maxLength={100} value={doc.name} onChange={e => update({ ...state.current, name: e.target.value }, "name")} /></label>

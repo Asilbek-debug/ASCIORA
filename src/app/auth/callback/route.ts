@@ -16,8 +16,16 @@ export async function GET(request: NextRequest) {
     if (!error) return redirect(type === "recovery" ? "/auth?mode=update" : "/dashboard");
   }
   if (code) {
-    const { error } = await db.auth.exchangeCodeForSession(code);
-    if (!error) return redirect("/dashboard");
+    let recovery = false;
+    const { data: { subscription } } = db.auth.onAuthStateChange(event => {
+      if (event === "PASSWORD_RECOVERY") recovery = true;
+    });
+    try {
+      const { error } = await db.auth.exchangeCodeForSession(code);
+      if (!error) return redirect(recovery ? "/auth?mode=update" : "/dashboard");
+    } finally {
+      subscription.unsubscribe();
+    }
   }
   return redirect("/auth?error=link");
 }

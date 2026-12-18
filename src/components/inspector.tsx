@@ -61,7 +61,7 @@ export function Inspector({ config, guest, set, reset, tab, selectTab, selection
     return <label className="field"><span>{label}</span>{guest ? <div className="field-value">{display}</div> : input}</label>;
   }
   return <aside className="panel inspector">
-    <div className="panel-head"><span><SlidersHorizontal size={17} />Sozlamalar</span>{guest ? <LockKeyhole size={15} className="muted" /> : <button type="button" className="icon-button" onClick={reset} aria-label="Shablonning dastlabki sozlamalarini tiklash" title="Shablonning dastlabki sozlamalarini tiklash"><RotateCcw size={15} /></button>}</div>
+    <div className="panel-head"><span><SlidersHorizontal size={17} />Sozlamalar</span>{guest ? <LockKeyhole size={15} className="muted" /> : <button type="button" className="icon-button" onClick={() => { setCustom(false); reset(); }} aria-label="Shablonning dastlabki sozlamalarini tiklash" title="Shablonning dastlabki sozlamalarini tiklash"><RotateCcw size={15} /></button>}</div>
     <div className="inspector-tabs" role="tablist" aria-label="Sozlama bo‘limlari">
       {([["Characters", "Belgilar", Type], ["Motion", "Harakat", Sparkles], ["Masks", "Maskalar", Crosshair], ["Canvas", "Kadr", Aperture]] as const).filter(([name]) => name !== "Masks" || !guest).map(([name, label, Icon]) => <button key={name} type="button" role="tab" aria-selected={tab === name} aria-controls="inspector-fields" onClick={() => selectTab(name)}><Icon size={14} />{label}</button>)}
     </div>

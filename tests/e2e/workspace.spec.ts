@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { build } from "esbuild";
+import { presetConfig } from "../../src/lib/config";
 
-const widths = [320, 375, 768, 1024, 1366, 1920];
+const widths = [320, 375, 768, 1024, 1440, 1920];
 
 async function fits(page: Page, context: string) {
   const issues = await page.evaluate(() => {
@@ -45,6 +46,7 @@ async function setupWorkspace(page: Page, enableSaves = false) {
             export const useRouter = () => ({
               push(url) {
                 if (location.pathname.endsWith('/studio') && url.startsWith('/studio?new=')) {
+                  if (!window.dispatchEvent(new Event('fixture:before-navigate', { cancelable: true }))) return;
                   history.pushState(null, '', '/__fixture' + url);
                   window.dispatchEvent(new Event('fixture:navigate'));
                 } else location.assign(url);
@@ -84,6 +86,18 @@ test("public pages and private UI components fit the six audit viewport widths",
       }
     }
   }
+});
+
+test("a canceled new-project navigation can be retried from either link", async ({ page }) => {
+  await setupWorkspace(page);
+  await page.goto("/__fixture/studio?new=1");
+  const sidebar = page.getByRole("navigation", { name: "Asosiy menyu" }).getByRole("link", { name: "Yangi loyiha" });
+  const editor = page.locator(".studio .page-heading").getByRole("link", { name: "Yangi loyiha" });
+  await page.evaluate(() => window.addEventListener("fixture:before-navigate", event => event.preventDefault(), { once: true }));
+  await sidebar.click();
+  await expect(page).toHaveURL(/\/studio\?new=1$/);
+  await editor.click();
+  await expect(page).toHaveURL(/\/studio\?new=[\da-f-]{36}$/, { timeout: 2500 });
 });
 
 test("both new project links confirm dirty edits and open a fresh studio each time", async ({ page }) => {
@@ -194,6 +208,135 @@ test("admin and account pages show template names and numeric dates", async ({ p
   await expect(page.getByText(/Ro‘yxatdan o‘tgan sana: 17\.12\.2026/)).toBeVisible();
   await page.goto("/__fixture/projects");
   await expect(page.locator(".project-caption").getByText(/17\.12\.2026/)).toBeVisible();
+});
+
+test("an existing project opens its original image when the sample image is unavailable", async ({ page }) => {
+  await setupWorkspace(page, true);
+  await page.route("**/media/astronaut.webp", route => route.abort());
+  await page.route("**/fixture-saved-image.webp", route => route.fulfill({
+    path: "public/media/astronaut.webp", contentType: "image/webp",
+  }));
+  await page.route("**/rest/v1/project_versions?**", route => route.fulfill({ json: [{
+    name: "Oldingi manzara", config: presetConfig("anime"), source_path: "archive.webp",
+    thumbnail_path: null, revision: 1, created_at: "2026-12-16T22:15:00Z",
+  }] }));
+  await page.route("**/storage/v1/object/sign/project-images/archive.webp", route => route.fulfill({
+    json: { signedURL: "/object/fixture-saved-image.webp" },
+  }));
+  await page.route("**/storage/v1/object/project-images/**", route => route.fulfill({ json: { Key: route.request().url() } }));
+  await page.route("**/api/workspace", route => {
+    const command = route.request().postDataJSON();
+    return route.fulfill({ json: { data: command.op === "save" ? { id: command.id, revision: 1 } : null } });
+  });
+  await page.goto("/__fixture/studio?id=audit-project&savedImage=1");
+  await expect(page.getByLabel("Loyiha nomi")).toHaveValue("Tungi manzara");
+  await expect(page.locator(".source-panel")).toContainText("saved-image.webp");
+  await expect(page.locator(".stage canvas")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Eksport qilish" })).toBeEnabled();
+  await page.getByRole("button", { name: "Yangi nom bilan saqlash" }).click();
+  const copy = page.getByRole("dialog", { name: "Yangi nom bilan saqlash" });
+  await copy.getByLabel("Nusxa nomi").fill("Saqlangan nusxa");
+  const request = page.waitForRequest(item => item.url().endsWith("/api/workspace") && item.postDataJSON()?.op === "save");
+  await copy.getByRole("button", { name: "Nusxani saqlash" }).click();
+  expect((await request).postDataJSON()).toMatchObject({ name: "Saqlangan nusxa", revision: 0, id: expect.stringMatching(/^[\da-f-]{36}$/) });
+  await expect(copy).toHaveCount(0);
+  await expect(page.getByLabel("Loyiha nomi")).toHaveValue("Tungi manzara");
+  await page.getByRole("button", { name: "Loyiha tarixi" }).click();
+  const history = page.getByRole("dialog", { name: "Loyiha tarixi" });
+  await expect(history).toContainText("17.12.2026, 03:15");
+  await history.getByRole("button", { name: "Tiklash" }).click();
+  await expect(page.getByLabel("Loyiha nomi")).toHaveValue("Oldingi manzara");
+});
+
+test("local profile, project and admin controls send their intended commands", async ({ page }) => {
+  await setupWorkspace(page);
+  const command = (op: string) => page.waitForRequest(request => request.url().endsWith("/api/workspace") && request.postDataJSON()?.op === op);
+  await page.goto("/__fixture/profile");
+  await page.getByLabel("Foydalanuvchi nomi").fill("Mahalliy sinovchi");
+  const profile = command("username");
+  await page.getByRole("button", { name: "Profilni saqlash" }).click();
+  expect((await profile).postDataJSON()).toMatchObject({ name: "Mahalliy sinovchi" });
+  await expect(page.getByRole("status").filter({ hasText: "Profil yangilandi" })).toBeVisible();
+  await page.getByRole("link", { name: "Parolni tiklash" }).click();
+  await expect(page.getByRole("heading", { name: "Parolni tiklash" })).toBeVisible();
+
+  await page.goto("/__fixture/projects");
+  const card = page.locator(".project-card");
+  const menu = card.getByRole("button", { name: "Loyiha menyusi" });
+  await page.getByLabel("Loyihalarni qidirish").fill("Mos kelmaydi");
+  await expect(page.getByRole("heading", { name: "Mos loyiha topilmadi" })).toBeVisible();
+  await page.getByLabel("Loyihalarni qidirish").clear();
+  const favorite = command("favorite");
+  await card.getByRole("button", { name: "Sevimlilardan olib tashlash" }).click();
+  expect((await favorite).postDataJSON()).toMatchObject({ id: "audit-project", value: false });
+  await menu.click();
+  await card.getByRole("button", { name: "Nomini o‘zgartirish" }).click();
+  const renameDialog = page.getByRole("dialog", { name: "Loyiha nomini o‘zgartirish" });
+  await renameDialog.getByLabel("Loyiha nomi").fill("Yangi nom");
+  const rename = command("rename");
+  await renameDialog.getByRole("button", { name: "Saqlash" }).click();
+  expect((await rename).postDataJSON()).toMatchObject({ id: "audit-project", name: "Yangi nom" });
+  await expect(renameDialog).toHaveCount(0);
+  await menu.click();
+  const duplicate = command("duplicate");
+  await card.getByRole("button", { name: "Nusxalash" }).click();
+  expect((await duplicate).postDataJSON()).toMatchObject({ id: "audit-project", target: expect.stringMatching(/^[\da-f-]{36}$/) });
+  await expect(card.getByRole("button", { name: "Nusxalash" })).toHaveCount(0);
+  await menu.click();
+  await card.getByRole("button", { name: "O‘chirish", exact: true }).click();
+  const deletion = page.getByRole("dialog", { name: "Loyihani o‘chirish" });
+  await deletion.getByRole("button", { name: "Bekor qilish" }).click();
+  await expect(card).toBeVisible();
+
+  await page.goto("/__fixture/admin");
+  for (const [label, id, blocked] of [["Kirishni cheklash", "audit-owner", true], ["Kirishni tiklash", "audit-blocked", false]] as const) {
+    const status = command("admin-status");
+    await page.getByRole("button", { name: label }).click();
+    expect((await status).postDataJSON()).toMatchObject({ id, blocked });
+  }
+  await page.route("**/admin?**", route => route.fulfill({ contentType: "text/html", body: "Local fixture" }));
+  await page.getByLabel("Foydalanuvchi nomi yoki elektron pochta").fill("Sinovchi");
+  await page.getByLabel("Hisob holati").selectOption("blocked");
+  await page.getByLabel("Tartiblash mezoni").selectOption("projects");
+  await page.getByRole("button", { name: "Qidirish" }).click();
+  await expect(page).toHaveURL(/\/admin\?query=Sinovchi&filter=blocked&sort=projects&direction=desc#users$/);
+});
+
+test("studio imports a URL and restores inspector controls after custom glyphs", async ({ page }) => {
+  await setupWorkspace(page);
+  await page.route("https://asciora-fixture.invalid/image.webp", route => route.fulfill({
+    path: "public/media/astronaut.webp", contentType: "image/webp", headers: { "Access-Control-Allow-Origin": "*" },
+  }));
+  await page.goto("/__fixture/studio");
+  await page.getByRole("button", { name: "Havola orqali yuklash" }).click();
+  await page.getByLabel("Rasm manzili").fill("https://asciora-fixture.invalid/image.webp");
+  await page.getByRole("button", { name: "Yuklash", exact: true }).click();
+  await expect(page.locator(".source-panel")).toContainText("image.webp");
+  const inspector = page.locator(".inspector");
+  const charset = inspector.getByLabel("Belgilar to‘plami");
+  await charset.selectOption("custom");
+  await inspector.getByRole("textbox", { name: "Maxsus belgilar" }).fill("@#");
+  await expect(inspector.locator(".charset-preview")).toHaveText("@#");
+  await inspector.getByLabel("Shrift").selectOption("Courier New");
+  await inspector.getByRole("slider", { name: "Belgilar zichligi" }).fill("70");
+  await inspector.getByRole("slider", { name: "Yorqinlik" }).fill("150");
+  await inspector.getByLabel("Rang uslubi").selectOption("neon");
+  await inspector.getByRole("button", { name: "Shablonning dastlabki sozlamalarini tiklash" }).click();
+  await expect(charset).toHaveValue("lower");
+  await expect(inspector.getByRole("textbox", { name: "Maxsus belgilar" })).toHaveCount(0);
+  await expect(inspector.getByLabel("Shrift")).toHaveValue("Space Mono");
+  await inspector.getByRole("tab", { name: "Kadr" }).click();
+  await inspector.getByLabel("Tomonlar nisbati").selectOption("1:1");
+  await expect.poll(() => page.locator(".stage canvas").evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.height)).toBe(1);
+  const quality = inspector.getByLabel("Jonli natija sifati");
+  await quality.selectOption("performance");
+  await expect(quality).toHaveValue("performance");
+  await quality.selectOption("quality");
+  await expect(quality).toHaveValue("quality");
+  await inspector.getByRole("tab", { name: "Harakat" }).click();
+  const rain = inspector.getByRole("slider", { name: "Yomg‘ir kuchi" });
+  await rain.fill("55");
+  await expect(rain).toHaveValue("55");
 });
 
 test("studio imports images, edits glyphs and masks, and downloads an exported JPG", async ({ page }) => {

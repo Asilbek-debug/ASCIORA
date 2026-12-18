@@ -64,6 +64,28 @@ test("ASCIORA opens in Uzbek with a working preview, creator link and navigation
   await expect(page).toHaveURL(/\/auth$/);
 });
 
+test("public routes advertise their own canonical URLs and keep account routes out of indexing", async ({ page }) => {
+  const publicRoutes = ["/", "/templates", "/privacy", "/terms", "/usage"];
+  const failures: string[] = [];
+  page.on("pageerror", error => failures.push(error.message));
+  for (const route of publicRoutes) {
+    await page.goto(route);
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
+    const canonical = new URL((await page.locator('link[rel="canonical"]').getAttribute("href"))!);
+    expect(canonical.pathname).toBe(route);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /[a-z]{4}/i);
+  }
+  const [sitemap, robots, missing] = await Promise.all([
+    page.request.get("/sitemap.xml"), page.request.get("/robots.txt"), page.request.get("/missing-audit-route"),
+  ]);
+  for (const route of publicRoutes) expect(await sitemap.text()).toContain(`${route}</loc>`);
+  expect(await robots.text()).toContain("Disallow: /studio");
+  expect(missing.status()).toBe(404);
+  await page.goto("/auth");
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+  expect(failures).toEqual([]);
+});
+
 test("all ten Uzbek preset labels render correctly on a narrow viewport", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto("/");

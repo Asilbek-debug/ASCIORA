@@ -39,7 +39,7 @@ const views = {
   favorites: <ProjectGrid member={member} cards={cards} favorites templateIds={["anime"]} error={false} />,
   profile: <AccountPage member={member} email={email} date={date} initialRating={rating} initialScore={4} count={1} />,
   settings: <AccountPage member={member} settings email={email} date={date} initialRating={rating} initialScore={4} count={1} />,
-  admin: <Admin member={member} stats={stats} users={[user]} current={1} query="" filter="all" sort="created_at" ascending={false} />,
+  admin: <Admin member={member} stats={stats} users={[user, { ...user, id: "audit-blocked", username: "Sinovchi B", email: "sinovchi-b@misol.uz", created_at: "2026-12-16T10:00:00Z", last_active: null, status: "blocked" }]} current={1} query="" filter="" sort="joined" ascending={false} />,
   templates: <Templates member={member} />,
 };
 
@@ -47,9 +47,12 @@ const root = createRoot(document.getElementById("root")!);
 function render() {
   const view = location.pathname.split("/").at(-1);
   const query = new URLSearchParams(location.search);
-  const initial = cards.find(card => card.id === query.get("id"));
+  const card = cards.find(card => card.id === query.get("id"));
+  const savedImage = query.has("savedImage") && !!card;
+  const initial = savedImage && card ? { ...card, source_path: "saved-image.webp" } : card;
   const content = view === "studio"
-    ? <Studio key={initial?.id ?? (query.get("new") || "studio")} member={member} owner={configured ? cards[0].owner_id : undefined} initial={initial} />
+    ? <Studio key={initial?.id ?? (query.get("new") || "studio")} member={member} owner={configured ? cards[0].owner_id : undefined} initial={initial}
+      signedSource={savedImage ? "/fixture-saved-image.webp" : undefined} />
     : views[view as keyof typeof views];
   root.render(<Preferences>
     <FormValidation /><GlobalHeader username={member.name} /><div className="site-content">{content}</div>

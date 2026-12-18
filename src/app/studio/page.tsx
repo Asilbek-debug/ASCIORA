@@ -25,7 +25,8 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
   const density = z.coerce.number().min(20).max(100).safeParse(query.density);
   const tuning = preset ? { ...(speed.success ? { speed: speed.data } : {}), ...(density.success ? { density: density.data } : {}) } : {};
   const pinned = new Set((favorites.data ?? []).map(item => item.preset_id));
-  return <Studio key={project?.id ?? (preset ? `${preset}:${query.speed}:${query.density}` : query.new || "studio")} owner={user.id}
+  const studioKey = project ? `project:${project.id}` : preset ? `preset:${preset}:${query.speed}:${query.density}` : `draft:${query.new ?? ""}`;
+  return <Studio key={studioKey} owner={user.id}
     member={{ name: profile!.username, admin: profile!.role === "admin" }} initial={project} signedSource={asset?.signedUrl}
     initialPreset={preset} tuning={tuning} favoriteIds={presetIds.filter(id => pinned.has(id))}
     recent={(recent.data ?? []) as { id: string; name: string; preset_id: PresetId }[]} openExport={query.export === "1"} />;
