@@ -10,6 +10,7 @@ import { Studio } from "../../src/components/studio";
 import { Templates } from "../../src/components/templates";
 import { presetConfig } from "../../src/lib/config";
 import type { ProjectCard } from "../../src/lib/projects";
+import { configured } from "../../src/lib/supabase/env";
 
 const member = { name: "Sinovchi", admin: true };
 const date = "2026-12-17T10:00:00Z";
@@ -23,13 +24,16 @@ const cards: ProjectCard[] = [{
 const stats = {
   users: 2, signups: 1, active: 2, daily_active: 1, monthly_active: 2,
   projects: 1, exports: 3, favorite_projects: 1, versions: 1, users_with_projects: 1,
-  today: 1, month: 2, rating, presets: [{ name: "Anime Rain", total: 1, exports: 3, favorites: 1 }],
+  today: 1, month: 2, rating, presets: [
+    { name: "Anime Rain", total: 1, exports: 3, favorites: 1 },
+    { name: " Raqamli yomg'ir ", total: 0, exports: 0, favorites: 0 },
+    { name: "Maxsus portret", total: 0, exports: 0, favorites: 0 },
+  ],
 };
 const user = { id: "audit-owner", username: member.name, email, created_at: date, last_active: date, projects: 1, score: 4, role: "member", status: "active" };
 
 // Browser-only component fixtures use sample props and never create an authenticated session.
 const views = {
-  studio: <Studio member={member} />,
   dashboard: <Dashboard member={member} cards={cards} pinned={["anime"]} rating={rating} score={4} error={false} />,
   projects: <ProjectGrid member={member} cards={cards} error={false} />,
   favorites: <ProjectGrid member={member} cards={cards} favorites templateIds={["anime"]} error={false} />,
@@ -39,7 +43,17 @@ const views = {
   templates: <Templates member={member} />,
 };
 
-const view = location.pathname.split("/").at(-1) as keyof typeof views;
-createRoot(document.getElementById("root")!).render(<Preferences>
-  <FormValidation /><GlobalHeader username={member.name} /><div className="site-content">{views[view]}</div>
-</Preferences>);
+const root = createRoot(document.getElementById("root")!);
+function render() {
+  const view = location.pathname.split("/").at(-1);
+  const query = new URLSearchParams(location.search);
+  const initial = cards.find(card => card.id === query.get("id"));
+  const content = view === "studio"
+    ? <Studio key={initial?.id ?? (query.get("new") || "studio")} member={member} owner={configured ? cards[0].owner_id : undefined} initial={initial} />
+    : views[view as keyof typeof views];
+  root.render(<Preferences>
+    <FormValidation /><GlobalHeader username={member.name} /><div className="site-content">{content}</div>
+  </Preferences>);
+}
+window.addEventListener("fixture:navigate", render);
+render();

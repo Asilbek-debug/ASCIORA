@@ -21,7 +21,7 @@ async function fits(page: Page, context: string) {
   expect(issues, context).toEqual({ overflow: 0, outside: [], overflowing: [] });
 }
 
-async function setupWorkspace(page: Page) {
+async function setupWorkspace(page: Page, enableSaves = false) {
   await page.goto("/");
   const styles = await page.locator('link[rel="stylesheet"]').evaluateAll(links => links.map(link => (link as HTMLLinkElement).href));
   expect(styles.length).toBeGreaterThan(0);
@@ -30,8 +30,8 @@ async function setupWorkspace(page: Page) {
     bundle: true, platform: "browser", format: "iife", jsx: "automatic", write: false, logLevel: "silent",
     define: {
       "process.env.NODE_ENV": '"production"',
-      "process.env.NEXT_PUBLIC_SUPABASE_URL": "undefined",
-      "process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "undefined",
+      "process.env.NEXT_PUBLIC_SUPABASE_URL": enableSaves ? JSON.stringify(new URL(page.url()).origin) : "undefined",
+      "process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": enableSaves ? '"asciora-fixture-key"' : "undefined",
       "process.env.NEXT_PUBLIC_GOOGLE_AUTH": "undefined",
     },
     plugins: [{
@@ -40,7 +40,18 @@ async function setupWorkspace(page: Page) {
         builder.onResolve({ filter: /^next\/(link|navigation)$/ }, args => ({ path: args.path, namespace: "fixture" }));
         builder.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => path === "next/link"
           ? { loader: "jsx", resolveDir: process.cwd(), contents: "export default function Link(props) { return <a {...props}/>; }" }
-          : { contents: "export const usePathname = () => location.pathname.replace('/__fixture', ''); export const useRouter = () => ({ push: url => location.assign(url), replace: url => location.replace(url), refresh() {} });" });
+          : { contents: `
+            export const usePathname = () => location.pathname.replace('/__fixture', '');
+            export const useRouter = () => ({
+              push(url) {
+                if (location.pathname.endsWith('/studio') && url.startsWith('/studio?new=')) {
+                  history.pushState(null, '', '/__fixture' + url);
+                  window.dispatchEvent(new Event('fixture:navigate'));
+                } else location.assign(url);
+              },
+              replace: url => location.replace(url), refresh() {}
+            });
+          ` });
       },
     }],
   });
@@ -73,6 +84,116 @@ test("public pages and private UI components fit the six audit viewport widths",
       }
     }
   }
+});
+
+test("both new project links confirm dirty edits and open a fresh studio each time", async ({ page }) => {
+  await setupWorkspace(page);
+  await page.goto("/__fixture/studio?new=1");
+  const name = page.getByLabel("Loyiha nomi");
+  const sidebar = page.getByRole("navigation", { name: "Asosiy menyu" }).getByRole("link", { name: "Yangi loyiha" });
+  const heading = page.locator(".studio .page-heading").getByRole("link", { name: "Yangi loyiha" });
+  const dialog = page.getByRole("dialog", { name: "Saqlanmagan o‘zgarishlar" });
+  for (const link of [sidebar, heading, sidebar]) {
+    const previousUrl = page.url();
+    await name.fill("Joriy qoralama");
+    await link.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Bekor qilish" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(name).toHaveValue("Joriy qoralama");
+    expect(page.url()).toBe(previousUrl);
+    await link.click();
+    await dialog.getByRole("button", { name: "Saqlamasdan o‘tish" }).click();
+    await expect(name).toHaveValue("Nomsiz loyiha");
+    await expect(page).toHaveURL(/\/studio\?new=[\da-f-]{36}$/);
+    expect(page.url()).not.toBe(previousUrl);
+    await expect(page.getByRole("button", { name: "Bekor qilish", exact: true })).toBeDisabled();
+  }
+  await page.setViewportSize({ width: 320, height: 844 });
+  await name.fill("Telefonda tahrir");
+  await page.locator(".topbar").getByRole("button", { name: "Menyuni ochish" }).click();
+  await sidebar.click();
+  await expect(dialog).toBeVisible();
+  await fits(page, "320px yangi loyiha tasdiqlash oynasi");
+  await dialog.getByRole("button", { name: "Saqlamasdan o‘tish" }).click();
+  await expect(name).toHaveValue("Nomsiz loyiha");
+});
+
+test("new studios save separately and a finishing save does not move the new draft", async ({ page }) => {
+  await setupWorkspace(page, true);
+  await page.route("**/storage/v1/object/project-images/**", route => route.fulfill({ json: { Key: route.request().url() } }));
+  const saves: { id: string; name: string; revision: number }[] = [];
+  const deletes: object[] = [];
+  let finishSecondSave!: () => void;
+  const secondSave = new Promise<void>(resolve => { finishSecondSave = resolve; });
+  await page.route("**/api/workspace", async route => {
+    const command = route.request().postDataJSON();
+    if (command.op === "delete") deletes.push(command);
+    if (command.op !== "save") {
+      await route.fulfill({ json: { data: null } });
+      return;
+    }
+    saves.push({ id: command.id, revision: command.revision, name: command.name });
+    if (saves.length === 2) await secondSave;
+    await route.fulfill({ json: { data: { id: command.id, revision: command.revision + 1, name: command.name } } });
+  });
+  await page.goto("/__fixture/studio?id=audit-project");
+  const name = page.getByLabel("Loyiha nomi");
+  const save = page.getByRole("button", { name: "Saqlash", exact: true });
+  const sidebar = page.getByRole("navigation", { name: "Asosiy menyu" }).getByRole("link", { name: "Yangi loyiha" });
+  const heading = page.locator(".studio .page-heading").getByRole("link", { name: "Yangi loyiha" });
+  const dialog = page.getByRole("dialog", { name: "Saqlanmagan o‘zgarishlar" });
+  await expect(name).toHaveValue("Tungi manzara");
+  await sidebar.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(name).toHaveValue("Nomsiz loyiha");
+  await name.fill("Birinchi yangi loyiha");
+  await save.click();
+  await expect(page.locator(".save-status")).toHaveText("Saqlangan");
+  await expect(page).toHaveURL(/\/studio\?id=[\da-f-]{36}$/);
+  await heading.click();
+  await expect(name).toHaveValue("Nomsiz loyiha");
+  await name.fill("Ikkinchi yangi loyiha");
+  await save.click();
+  await expect.poll(() => saves.length).toBe(2);
+  try {
+    await sidebar.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Saqlamasdan o‘tish" }).click();
+    await expect(name).toHaveValue("Nomsiz loyiha");
+    const newUrl = page.url();
+    const secondResponse = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().postDataJSON()?.name === "Ikkinchi yangi loyiha");
+    finishSecondSave();
+    await secondResponse;
+    await expect(page.locator(".stage canvas")).toBeVisible();
+    expect(page.url()).toBe(newUrl);
+  } finally {
+    finishSecondSave();
+  }
+  expect(saves).toEqual([
+    { id: expect.any(String), revision: 0, name: "Birinchi yangi loyiha" },
+    { id: expect.any(String), revision: 0, name: "Ikkinchi yangi loyiha" },
+  ]);
+  expect(new Set(saves.map(save => save.id)).size).toBe(2);
+  expect(saves.every(save => save.id !== "audit-project")).toBe(true);
+  expect(deletes).toEqual([]);
+  await page.goto("/__fixture/studio?id=audit-project");
+  await expect(name).toHaveValue("Tungi manzara");
+});
+
+test("admin and account pages show template names and numeric dates", async ({ page }) => {
+  await setupWorkspace(page);
+  await page.goto("/__fixture/admin");
+  const templates = page.locator("#template-statistics");
+  await expect(templates.getByRole("cell", { name: "Anime yomg‘iri" })).toBeVisible();
+  await expect(templates.getByRole("cell", { name: "Raqamli yomg‘ir" })).toBeVisible();
+  await expect(templates.getByRole("cell", { name: "Maxsus portret" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "17.12.2026", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "17.12.2026, 15:00", exact: true })).toBeVisible();
+  await page.goto("/__fixture/profile");
+  await expect(page.getByText(/Ro‘yxatdan o‘tgan sana: 17\.12\.2026/)).toBeVisible();
+  await page.goto("/__fixture/projects");
+  await expect(page.locator(".project-caption").getByText(/17\.12\.2026/)).toBeVisible();
 });
 
 test("studio imports images, edits glyphs and masks, and downloads an exported JPG", async ({ page }) => {

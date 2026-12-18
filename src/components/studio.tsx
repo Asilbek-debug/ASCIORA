@@ -11,7 +11,7 @@ import { api, type Project, type ProjectVersion } from "@/lib/projects";
 import { guessedMasks, Renderer } from "@/lib/render";
 import { browser } from "@/lib/supabase/client";
 import { bucket } from "@/lib/supabase/env";
-import { Shell, type Member } from "./shell";
+import { NewProjectLink, Shell, type Member } from "./shell";
 import { Inspector, type InspectorTab } from "./inspector";
 import { Preview, type Clock } from "./preview";
 import { featured, PresetCards } from "./preset-cards";
@@ -60,6 +60,7 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
   const [copying, setCopying] = useState(false);
   const [faceStatus, setFaceStatus] = useState("");
   const [history, setHistory] = useState({ past: 0, future: 0 });
+  const [nextProject, setNextProject] = useState<string | null>(null);
   const [demo, setDemo] = useState<PixelSource | null>(null);
   const state = useRef(doc);
   const version = useRef(initial);
@@ -67,6 +68,7 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
   const clean = useRef(0);
   const [dirty, setDirty] = useState(0);
   const job = useRef<Promise<void> | null>(null);
+  const leaving = useRef(false);
   const copyDialog = useRef<HTMLDialogElement>(null);
   const stroke = useRef<{ id: number; index: number }>({ id: 0, index: 0 });
   const inputSeq = useRef(0);
@@ -261,7 +263,7 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
     const snap = state.current;
     const generation = dirt.current;
     const copy = copyName !== undefined;
-    if (!owner || !snap.input) return Promise.resolve();
+    if (leaving.current || !owner || !snap.input) return Promise.resolve();
     if (copy) setCopying(true);
     else setSaved("saving");
     const write = async () => {
@@ -299,7 +301,7 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
         clean.current = generation;
         setProject(row);
         setSaved(dirt.current === generation ? "saved" : "pending");
-        if (version.current.revision === 1) window.history.replaceState(null, "", "/studio?id=" + row.id);
+        if (!leaving.current && row.revision === 1) window.history.replaceState(null, "", "/studio?id=" + row.id);
       } catch (error) {
         if (uploads.length) await storage.remove(uploads).catch(() => {});
         if (!copy) setSaved("error");
@@ -316,10 +318,23 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
     return job.current;
   }, [owner]);
   useEffect(() => {
-    if (!owner || !source || dirty <= clean.current || saved !== "pending") return;
+    if (nextProject || !owner || !source || dirty <= clean.current || saved !== "pending") return;
     const timer = setTimeout(() => { void save(); }, 2000);
     return () => clearTimeout(timer);
-  }, [dirty, owner, save, saved, source]);
+  }, [dirty, nextProject, owner, save, saved, source]);
+
+  function goToNewProject(path: string) {
+    if (leaving.current) return;
+    leaving.current = true;
+    inputSeq.current++;
+    faceSeq.current++;
+    router.push(path);
+  }
+
+  function requestNewProject(path: string) {
+    if (dirt.current > clean.current || loading) setNextProject(path);
+    else goToNewProject(path);
+  }
 
   const keyboard = useRef({ space: switchPlayback, undo: () => navigateHistory("past"), redo: () => navigateHistory("future"), save });
   useEffect(() => { keyboard.current = { space: switchPlayback, undo: () => navigateHistory("past"), redo: () => navigateHistory("future"), save }; });
@@ -376,16 +391,11 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
     <Link className="button toolbar-save" href="/auth" aria-label="Saqlash"><Save size={16} /><span>Saqlash</span></Link>
     <Link className="button primary" href="/auth"><ArrowDownToLine size={16} />Eksport qilish</Link>
   </>;
-  return <Shell member={member} title="Animatsiya studiyasi" actions={actions}>
+  return <Shell member={member} title="Animatsiya studiyasi" actions={actions} onNewProject={requestNewProject}>
     <main className="studio">
       <div className="page-heading">
         <div><div className="heading-kicker"><Clapperboard size={15} />ASCII ASAR YARATISH</div><h1>Animatsiya studiyasi</h1><p>Rasm yuklang, harakat qo‘shing va tayyor animatsiyani saqlang.</p></div>
-        {member ? <Link className="button" href="/studio?new=1" onClick={event => {
-          if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-            event.preventDefault();
-            router.push("/studio?new=" + crypto.randomUUID());
-          }
-        }}><Plus size={17} />Yangi loyiha</Link> : <Link className="button" href="/auth"><Plus size={17} />Yangi loyiha</Link>}
+        {member ? <NewProjectLink className="button" onStart={requestNewProject} /> : <Link className="button" href="/auth"><Plus size={17} />Yangi loyiha</Link>}
       </div>
       {alert && <div className="notice error studio-alert" role="alert">{alert}<button type="button" className="icon-button" aria-label="Yopish" onClick={() => setAlert("")}><X size={16} /></button></div>}
       {copied && <div className="workspace-toast" role="status"><Check size={16} />Loyiha nusxasi saqlandi <Link className="text-link" href={`/studio?id=${copied.id}`}>Ochish <ArrowRight size={15} /></Link><button type="button" className="icon-button" onClick={() => setCopied(undefined)} aria-label="Yopish"><X size={15} /></button></div>}
@@ -461,6 +471,16 @@ export function Studio({ member, owner, initial, signedSource, initialPreset, tu
       </section>
       {!!recent.length && <section className="presets-section"><div className="section-head"><h2>So‘nggi loyihalar</h2><Link href="/projects" className="text-link">Mening loyihalarim <ArrowRight size={16} /></Link></div><div className="recent-grid">{recent.map(p => <Link className="panel recent-item" key={p.id} href={`/studio?id=${p.id}`}><strong>{p.name}</strong><small>{presetsById[p.preset_id].name}</small><ArrowRight size={17} /></Link>)}</div></section>}
     </main>
+    {nextProject && <Modal label="Saqlanmagan o‘zgarishlar" close={() => setNextProject(null)}>
+      <div className="stack">
+        <div className="dialog-head"><h2>Saqlanmagan o‘zgarishlar</h2></div>
+        <p>Yangi loyihaga o‘tsangiz, joriy tahrirlarning saqlanmagan qismi yo‘qoladi.</p>
+        <div className="dialog-actions">
+          <button type="button" className="button" onClick={() => setNextProject(null)}>Bekor qilish</button>
+          <button type="button" className="button primary" onClick={() => goToNewProject(nextProject)}>Saqlamasdan o‘tish</button>
+        </div>
+      </div>
+    </Modal>}
     <dialog className="dialog" ref={copyDialog} aria-labelledby="copy-title">
       <form className="stack" onSubmit={event => { event.preventDefault(); void save(String(new FormData(event.currentTarget).get("name") ?? "")); }}>
         <div className="dialog-head"><h2 id="copy-title">Yangi nom bilan saqlash</h2><button className="icon-button" type="button" onClick={() => copyDialog.current?.close()} aria-label="Yopish"><X size={18} /></button></div>

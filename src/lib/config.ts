@@ -72,7 +72,10 @@ export const exampleSource = "/media/astronaut.webp";
 export const IMAGE_MAX = 16 * 1024 * 1024;
 export const presetsById = Object.fromEntries(presets.map(p => [p.id, p])) as Record<PresetId, typeof presets[number]>;
 
-const legacyPresetIds = new Map<string, PresetId>([
+const normalizePresetName = (name: string) =>
+  name.normalize("NFKC").trim().replace(/['‘’ʻʼ]/g, "‘").replace(/\s+/g, " ").toLowerCase();
+
+const legacyPresetNames: [string, PresetId][] = [
   ["Anime Rain", "anime"],
   ["Matrix Rain", "matrix"],
   ["Cinematic Portrait", "portrait"],
@@ -85,10 +88,18 @@ const legacyPresetIds = new Map<string, PresetId>([
   ["Living Wallpaper", "wallpaper"],
   ["Matrix", "matrix"],
   ["Soft Living Wallpaper", "wallpaper"],
-]);
+];
+
+const presetNames = new Map<string, string>();
+for (const { id, name } of presets) {
+  presetNames.set(id, name);
+  presetNames.set(normalizePresetName(name), name);
+}
+for (const [name, id] of legacyPresetNames) {
+  presetNames.set(normalizePresetName(name), presetsById[id].name);
+}
 
 export function presetDisplayName(storedName: string) {
-  const storedId = legacyPresetIds.get(storedName);
-  if (storedId) return presetsById[storedId].name;
-  return presets.find(preset => preset.name === storedName)?.name ?? "Noma’lum shablon";
+  const name = storedName.trim();
+  return presetNames.get(normalizePresetName(name)) ?? (name || "Nomsiz shablon");
 }

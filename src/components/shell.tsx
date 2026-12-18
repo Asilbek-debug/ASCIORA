@@ -8,6 +8,15 @@ import { api } from "@/lib/projects";
 import { localError } from "@/lib/local-error";
 
 export type Member = { name: string; admin: boolean };
+
+export function NewProjectLink({ className, onStart }: { className: string; onStart: (path: string) => void }) {
+  return <Link className={className} href="/studio?new=1" onClick={event => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onStart("/studio?new=" + crypto.randomUUID());
+  }}><Plus size={className === "nav-item" ? 18 : 17} />Yangi loyiha</Link>;
+}
+
 export function MemberActivity({ enabled }: { enabled: boolean }) {
   useEffect(() => {
     if (!enabled) return;
@@ -18,14 +27,15 @@ export function MemberActivity({ enabled }: { enabled: boolean }) {
   }, [enabled]);
   return null;
 }
-export function Shell({ member, title, actions, children }: { member?: Member; title: string; actions?: ReactNode; children: ReactNode }) {
+export function Shell({ member, title, actions, onNewProject, children }: {
+  member?: Member; title: string; actions?: ReactNode; onNewProject?: (path: string) => void; children: ReactNode;
+}) {
   const path = usePathname();
   const router = useRouter();
   const [menu, setMenu] = useState(false);
   const [message, setMessage] = useState("");
   const workspace = [
     ["/dashboard", "Boshqaruv paneli", LayoutDashboard],
-    ["/studio?new=1", "Yangi loyiha", Plus],
     ["/studio", "Animatsiya studiyasi", Clapperboard],
     ["/projects", "Mening loyihalarim", FolderOpen],
     ["/templates", "Tayyor shablonlar", LayoutGrid],
@@ -52,7 +62,12 @@ export function Shell({ member, title, actions, children }: { member?: Member; t
       <div className="sidebar-mobile-heading"><strong>Ish maydoni</strong><button type="button" className="icon-button close-sidebar" onClick={() => setMenu(false)} aria-label="Menyuni yopish"><X size={18} /></button></div>
       <nav aria-label="Asosiy menyu">
         <p className="nav-title">Ish maydoni</p>
-        {workspace.map(item)}
+        {item(workspace[0])}
+        <NewProjectLink className="nav-item" onStart={path => {
+          setMenu(false);
+          (onNewProject ?? router.push)(path);
+        }} />
+        {workspace.slice(1).map(item)}
         <p className="nav-title account-label">Hisob</p>
         {account.map(item)}
       </nav>
